@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 18
-    versionName = "18.0"
+    versionCode = 19
+    versionName = "0.0.1 The Rebirth Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

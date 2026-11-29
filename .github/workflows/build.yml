@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -40,8 +40,20 @@ jobs:
       - name: Compile
         run: gradle --no-daemon assembleDebug --stacktrace
 
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/*.apk IslandOS-0.0.1-The-Rebirth-Update.apk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: IslandOS-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: IslandOS-0.0.1-The-Rebirth-Update
+          path: IslandOS-0.0.1-The-Rebirth-Update.apk
           retention-days: 30
+
+      - name: Publish the release
+        if: github.ref == 'refs/heads/claude/ci-build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.0.1 >/dev/null 2>&1 && gh release delete v0.0.1 --yes --cleanup-tag || true
+          gh release create v0.0.1 IslandOS-0.0.1-The-Rebirth-Update.apk --target "$GITHUB_SHA" \
+            --title "0.0.1 The Rebirth Update" --notes "IslandOS 0.0.1 The Rebirth Update"
