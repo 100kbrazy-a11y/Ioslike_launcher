@@ -928,6 +928,46 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("app_library_folders_grid").assertExists()
     }
+
+    @Test
+    fun appLibrarySearchBackDoesNotCrash() {
+        val apps = AppCategory.entries.filter { it != AppCategory.OTHER }.flatMapIndexed { catIdx, cat ->
+            (1..5).map { idx ->
+                InstalledApp(
+                    packageName = "com.cat${catIdx}.app$idx",
+                    activityName = "Main$idx",
+                    label = "${cat.displayName} $idx",
+                    category = cat
+                )
+            }
+        }
+        val categorized = apps.groupBy { it.category }.toSortedMap(compareBy { it.ordinal })
+        val active = androidx.compose.runtime.mutableStateOf(false)
+        val pull = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+        composeRule.setContent {
+            com.example.ui.components.AppLibraryPage(
+                allApps = apps,
+                recentApps = apps.take(4),
+                categorizedApps = categorized,
+                isSearchActive = active.value,
+                onSetSearchActive = { active.value = it },
+                onLaunchApp = {},
+                onOpenCategoryFolder = { _, _, _ -> },
+                pullProgress = pull.floatValue
+            )
+        }
+        composeRule.waitForIdle()
+        // pull down in steps, open the search list, then go back (as the back gesture does)
+        for (p in listOf(0.2f, 0.5f, 0.9f)) { pull.floatValue = p; composeRule.waitForIdle() }
+        active.value = true
+        pull.floatValue = 1f
+        composeRule.waitForIdle()
+        active.value = false
+        composeRule.waitForIdle()
+        for (p in listOf(0.7f, 0.3f, 0f)) { pull.floatValue = p; composeRule.waitForIdle() }
+        composeRule.onNodeWithTag("app_library_folders_grid").assertExists()
+    }
 }
 
 

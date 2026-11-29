@@ -37,6 +37,11 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
           touch .env
 
+      # Diagnostic: reproduce the App Library search -> back sequence in a Robolectric test (does not block the build)
+      - name: Crash repro test
+        continue-on-error: true
+        run: gradle --no-daemon testDebugUnitTest --tests "com.example.ExampleRobolectricTest.appLibrarySearchBackDoesNotCrash" --stacktrace -i 2>&1 | grep -E "FAILED|PASSED|Exception|at com\.example|Caused by|BUILD" | head -60
+
       # Release build (not debuggable, optimised) signed with the stable key in ci/, so every build has the same signature
       - name: Compile (release)
         env:
