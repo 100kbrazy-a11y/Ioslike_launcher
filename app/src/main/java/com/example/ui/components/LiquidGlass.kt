@@ -506,10 +506,9 @@ fun QweaWallpaperBackdropHost(
                 isFocusable = false
                 setTag(TAG_OVERLAY_VIEW)
             }
-            object : FrameLayout(ctx) {
-                override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
-                override fun onTouchEvent(event: MotionEvent?): Boolean = false
-            }.apply {
+            WallpaperHostLayout(ctx).apply {
+                clipChildren = false
+                clipToPadding = false
                 isClickable = false
                 isFocusable = false
                 isFocusableInTouchMode = false
@@ -551,8 +550,17 @@ fun QweaWallpaperBackdropHost(
                 val finalScale = wallpaperScale * alignScale
                 if (scaleX != finalScale) scaleX = finalScale
                 if (scaleY != finalScale) scaleY = finalScale
-                val tx = if (isSystemWallpaper) GlassAlign.dx * container.width else 0f
-                val ty = if (isSystemWallpaper) GlassAlign.dy * container.height else 0f
+                // never move the copy further than the bitmap reaches, so no empty strip can show next to it
+                val maxTx = ((width * finalScale - container.width) / 2f).coerceAtLeast(0f)
+                val maxTy = ((height * finalScale - container.height) / 2f).coerceAtLeast(0f)
+                var tx = if (isSystemWallpaper) GlassAlign.dx * container.width else 0f
+                var ty = if (isSystemWallpaper) GlassAlign.dy * container.height else 0f
+                if (isSystemWallpaper && width > 0 && height > 0 && container.width > 0 && container.height > 0) {
+                    val cTx = tx.coerceIn(-maxTx, maxTx)
+                    val cTy = ty.coerceIn(-maxTy, maxTy)
+                    if (cTx != tx) { tx = cTx; GlassAlign.dx = cTx / container.width }
+                    if (cTy != ty) { ty = cTy; GlassAlign.dy = cTy / container.height }
+                }
                 if (translationX != tx) translationX = tx
                 if (translationY != ty) translationY = ty
                 val sysBmp = systemBitmap
@@ -560,6 +568,10 @@ fun QweaWallpaperBackdropHost(
                 when {
                     isSystemWallpaper && sysBmp != null -> {
                         if (visibility != View.VISIBLE) visibility = View.VISIBLE
+                        // Cover the screen with the WHOLE bitmap (not a crop of it), so moving it while aligning can reveal the
+                        // part of the wallpaper that lies beyond the screen instead of an empty edge.
+                        (container as? WallpaperHostLayout)?.setBitmapSize(sysBmp.width, sysBmp.height)
+                        if (scaleType != ImageView.ScaleType.FIT_XY) scaleType = ImageView.ScaleType.FIT_XY
                         if (getTag(KEY_BOUND_SYSTEM) != sysBmp.generationId) {
                             setImageBitmap(sysBmp)
                             setTag(KEY_BOUND_SYSTEM, sysBmp.generationId)
@@ -577,6 +589,8 @@ fun QweaWallpaperBackdropHost(
                         }
                     }
                     wallpaperMode == WallpaperMode.CUSTOM_PHOTO && customBmp != null -> {
+                        (container as? WallpaperHostLayout)?.setBitmapSize(0, 0)
+                        if (scaleType != ImageView.ScaleType.CENTER_CROP) scaleType = ImageView.ScaleType.CENTER_CROP
                         if (visibility != View.VISIBLE) visibility = View.VISIBLE
                         val customKey = "${customWallpaperPath}_${customBmp.generationId}"
                         if (getTag(KEY_BOUND_PATH) != customKey) {
@@ -587,6 +601,8 @@ fun QweaWallpaperBackdropHost(
                         }
                     }
                     else -> {
+                        (container as? WallpaperHostLayout)?.setBitmapSize(0, 0)
+                        if (scaleType != ImageView.ScaleType.CENTER_CROP) scaleType = ImageView.ScaleType.CENTER_CROP
                         if (visibility != View.VISIBLE) visibility = View.VISIBLE
                         if (getTag(KEY_BOUND_PRESET) != activePreset.drawableRes) {
                             setImageResource(activePreset.drawableRes)
@@ -631,6 +647,49 @@ fun QweaWallpaperBackdropHost(
         },
         modifier = modifier.fillMaxSize()
     )
+}
+
+/** Holds the wallpaper image; when a bitmap size is set the image is laid out to cover the screen at full size, centred. */
+internal class WallpaperHostLayout(context: Context) : FrameLayout(context) {
+    private var bmpW = 0
+    private var bmpH = 0
+
+    fun setBitmapSize(w: Int, h: Int) {
+        if (w != bmpW || h != bmpH) {
+            bmpW = w
+            bmpH = h
+            requestLayout()
+        }
+    }
+
+    private fun coverSize(): Pair<Int, Int>? {
+        if (bmpW <= 0 || bmpH <= 0 || measuredWidth <= 0 || measuredHeight <= 0) return null
+        val s = maxOf(measuredWidth.toFloat() / bmpW, measuredHeight.toFloat() / bmpH)
+        return Pair((bmpW * s).toInt().coerceAtLeast(measuredWidth), (bmpH * s).toInt().coerceAtLeast(measuredHeight))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val size = coverSize() ?: return
+        getChildAt(0)?.measure(
+            MeasureSpec.makeMeasureSpec(size.first, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(size.second, MeasureSpec.EXACTLY)
+        )
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val img = getChildAt(0) ?: return
+        if (coverSize() == null) return
+        val w = img.measuredWidth
+        val h = img.measuredHeight
+        val l = (right - left - w) / 2
+        val t = (bottom - top - h) / 2
+        img.layout(l, t, l + w, t + h)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
+    override fun onTouchEvent(event: MotionEvent?): Boolean = false
 }
 
 private const val TAG_IMAGE_VIEW = "qwea_backdrop_image"
