@@ -156,13 +156,6 @@ import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LocalLiquidGlassTweaks
 import com.example.ui.components.LocalQweaBackdropView
 import com.example.ui.components.LocalQweaModalBackdropView
-import com.example.ui.components.GlassEngine
-import com.example.ui.components.GlassAlign
-import com.example.ui.components.GlassAlignOverlay
-import com.example.ui.components.GlassPaneHost
-import com.example.ui.components.LocalGlassPaneAlpha
-import com.example.ui.components.LocalGlassPaneHost
-import com.example.ui.components.LocalUseGlassPanes
 import com.example.ui.components.WidgetTapRegistry
 import com.example.ui.components.LocalWallpaperDynamicPalette
 import com.example.ui.components.QweaLiquidGlassBackground
@@ -553,7 +546,6 @@ fun LauncherScreen(
     }
 
     SideEffect { com.example.ui.components.WidgetActions.addNote = viewModel::addQuickNote }
-    com.example.ui.components.WallpaperAccessPrompt(isSystemWallpaper = isSystemWallpaper, resumeTrigger = homeResumeTrigger)
 
     BackHandler(enabled = isAnyOverlayActive || state.isJiggleMode || pagerState.currentPage != 1) {
         when {
@@ -628,20 +620,7 @@ fun LauncherScreen(
     var qweaModalBackdropMirror by remember { mutableStateOf<QweaModalBackdropMirrorView?>(null) }
     var hasBackdropWallpaper by remember { mutableStateOf(false) }
     var backdropContentVersion by remember { mutableIntStateOf(0) }
-    // The keyboard (App Library search) resizes the window; once it, or the pull-down search, has finished moving, make every
-    // glass surface redraw from the settled wallpaper so nothing is left showing a stale, cut-off capture until you touch it.
-    var glassRefreshTick by remember { mutableIntStateOf(0) }
-    val imeBottomForGlass = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(imeBottomForGlass, isAppLibrarySearchActive) {
-        delay(80L)
-        glassRefreshTick++
-        delay(420L)
-        glassRefreshTick++
-    }
-    LaunchedEffect(appLibraryPull.isRunning) {
-        if (!appLibraryPull.isRunning) glassRefreshTick++
-    }
-    val effectiveBackdropVersion = backdropContentVersion + glassRefreshTick * 7919
+    val effectiveBackdropVersion = backdropContentVersion
 
     val isSheetBackdropNeeded = !isSystemWallpaper && (
         state.isWallpaperSheetOpen ||
@@ -762,17 +741,6 @@ fun LauncherScreen(
         unlockFlyInProgress.isRunning
 
     val hostView = androidx.compose.ui.platform.LocalView.current
-    val glassPaneHost = remember { GlassPaneHost(context) }
-    LaunchedEffect(Unit) { GlassEngine.load(context); GlassAlign.load(context) }
-    val paneLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(paneLifecycleOwner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) glassPaneHost.resumed = true
-            else if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) glassPaneHost.resumed = false
-        }
-        paneLifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { paneLifecycleOwner.lifecycle.removeObserver(obs) }
-    }
     val homeLocalsSnapshot = HomeBackdropLocalsSnapshot(
         iconVisualConfig = iconVisualConfig,
         wallpaperDynamicPalette = wallpaperDynamicPalette,
@@ -782,8 +750,7 @@ fun LauncherScreen(
         isSystemWallpaper = isSystemWallpaper,
         hasBackdropWallpaper = hasBackdropWallpaper,
         backdropContentVersion = effectiveBackdropVersion,
-        isGlassBackdropMoving = isGlassBackdropMoving,
-        glassPaneHost = glassPaneHost
+        isGlassBackdropMoving = isGlassBackdropMoving
     )
 
     val homeLayerContent: @Composable () -> Unit = {
@@ -1713,10 +1680,7 @@ fun LauncherScreen(
                                     }
                             ) {
                                 val dockPaneAlpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f) * (1f - appLibraryPull.value)).coerceIn(0f, 1f)
-                                CompositionLocalProvider(
-                                    LocalUseGlassPanes provides true,
-                                    LocalGlassPaneAlpha provides dockPaneAlpha
-                                ) {
+                                CompositionLocalProvider() {
                                 if (state.preferences.showDockBackground) {
                                     QweaLiquidGlassBackground(
                                         shape = RoundedCornerShape(34.dp),
@@ -1736,9 +1700,7 @@ fun LauncherScreen(
                                         key(app.packageName) {
                                             val dockItemId = "app:${app.appKey}"
                                             val isFloatingDockApp = draggedItem?.id == dockItemId || settlingDraggedItem?.id == dockItemId
-                                            CompositionLocalProvider(
-                                                LocalGlassPaneAlpha provides (if (isFloatingDockApp) 0f else dockPaneAlpha)
-                                            ) {
+                                            CompositionLocalProvider() {
                                             Box(
                                                 modifier = Modifier
                                                     .onGloballyPositioned { coords ->
@@ -1809,28 +1771,6 @@ fun LauncherScreen(
                 .fillMaxSize()
                 .background(if (isSystemWallpaper) Color.Transparent else Color(0xFF070912))
         ) {
-            if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
-                // Invisible root mirror capturing sharp wallpaper (even in SYSTEM mode) + sharp Home icons
-                AndroidView(
-                    factory = { ctx ->
-                        QweaModalBackdropMirrorView(ctx).also { mirror ->
-                            mirror.wallpaperBackdropView = qweaBackdropView
-                            mirror.homeContentView = qweaHomeContentView
-                            qweaModalBackdropMirror = mirror
-                        }
-                    },
-                    update = { mirror ->
-                        mirror.wallpaperBackdropView = qweaBackdropView
-                        mirror.homeContentView = qweaHomeContentView
-                        qweaModalBackdropMirror = mirror
-                    },
-                    onRelease = {
-                        qweaModalBackdropMirror = null
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
             // Wallpaper + Main Home Layer: hosted inside FrameLayout so ModalBackdropMirrorView can draw sharp
             // wallpaper + Home icons/dock beneath Modals & Folders even when blurred on screen.
             Box(
@@ -1848,16 +1788,6 @@ fun LauncherScreen(
                 if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
                     homeLayerContent()
                 } else {
-                    // Strata-style glass layer: real glass panes live here, below the Home UI and above the wallpaper
-                    AndroidView(
-                        factory = { glassPaneHost.root },
-                        update = {
-                            glassPaneHost.backdrop = qweaBackdropView
-                            glassPaneHost.backdropVersion = effectiveBackdropVersion
-                            glassPaneHost.dynamic = isGlassBackdropMoving
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
                     AndroidView(
                         factory = { ctx ->
                             val composeLayer = ComposeView(ctx).apply {
@@ -1876,8 +1806,7 @@ fun LauncherScreen(
                                         LocalIsSystemWallpaper provides locals.isSystemWallpaper,
                                         LocalHasBackdropWallpaper provides locals.hasBackdropWallpaper,
                                         LocalBackdropContentVersion provides locals.backdropContentVersion,
-                                        LocalIsGlassBackdropMoving provides locals.isGlassBackdropMoving,
-                                        LocalGlassPaneHost provides locals.glassPaneHost
+                                        LocalIsGlassBackdropMoving provides locals.isGlassBackdropMoving
                                     ) {
                                         content()
                                     }
@@ -2011,9 +1940,6 @@ fun LauncherScreen(
                 }
             }
 
-            if (GlassAlign.editing) {
-                GlassAlignOverlay(onDone = { GlassAlign.save(context); GlassAlign.editing = false })
-            }
 
             // Edit / Settings / Done bar. It lives OUTSIDE the home layer on purpose: its glass bends the Home UI behind it, and the
             // home layer is what that glass captures - inside it, the bar would capture itself and crash.
@@ -2623,8 +2549,7 @@ private data class HomeBackdropLocalsSnapshot(
     val isSystemWallpaper: Boolean,
     val hasBackdropWallpaper: Boolean,
     val backdropContentVersion: Int,
-    val isGlassBackdropMoving: Boolean,
-    val glassPaneHost: GlassPaneHost?
+    val isGlassBackdropMoving: Boolean
 )
 
 @Composable
@@ -2919,10 +2844,7 @@ private fun StrictHomeGridPage(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    CompositionLocalProvider(
-                        LocalUseGlassPanes provides true,
-                        LocalGlassPaneAlpha provides (if (isFloatingElsewhere) 0f else unlockProgress.coerceIn(0f, 1f))
-                    ) {
+                    CompositionLocalProvider() {
                     when (val item = placed.item) {
                         is HomeItem.WidgetCard -> {
                             HomeWidgetCard(

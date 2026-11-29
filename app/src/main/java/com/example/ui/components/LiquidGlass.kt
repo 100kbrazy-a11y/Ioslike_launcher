@@ -374,7 +374,7 @@ fun QweaWallpaperBackdropHost(
     // (cheap id check), never on every resume - the decode used to restart the whole glass backdrop each time.
     var loadedSystemWallpaperId by remember(wallpaperMode) { mutableStateOf(-1) }
     LaunchedEffect(wallpaperMode, resumeTrigger, systemWallpaperEventSeq) {
-        if (wallpaperMode == WallpaperMode.SYSTEM && !IS_ROBOLECTRIC) {
+        if (false) {
             val currentId = withContext(Dispatchers.IO) {
                 runCatching {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -412,10 +412,7 @@ fun QweaWallpaperBackdropHost(
         customBitmap,
         isWallpaperDimmed,
         blurDp,
-        wallpaperScale,
-        GlassAlign.dx,
-        GlassAlign.dy,
-        GlassAlign.scale
+        wallpaperScale
     ) {
         var h = wallpaperMode.ordinal
         h = 31 * h + activePreset.ordinal
@@ -425,9 +422,6 @@ fun QweaWallpaperBackdropHost(
         h = 31 * h + (if (isWallpaperDimmed) 1 else 0)
         h = 31 * h + (blurDp.value * 10f).toInt()
         h = 31 * h + (wallpaperScale * 100f).toInt()
-        h = 31 * h + (GlassAlign.dx * 10000f).toInt()
-        h = 31 * h + (GlassAlign.dy * 10000f).toInt()
-        h = 31 * h + (GlassAlign.scale * 1000f).toInt()
         h
     }
     LaunchedEffect(backdropContentVersion) {
@@ -533,7 +527,7 @@ fun QweaWallpaperBackdropHost(
             // In SYSTEM mode keep the container INVISIBLE so OS live wallpaper shines behind MainActivity,
             // while BackdropCapture.draw(canvas, container, glassView) and QweaModalBackdropMirrorView
             // still draw imageView + overlayView pixels for lens refraction.
-            val aligning = isSystemWallpaper && GlassAlign.editing
+            val aligning = false
             val targetVis = if (isSystemWallpaper && !aligning) View.INVISIBLE else View.VISIBLE
             if (container.visibility != targetVis) {
                 container.visibility = targetVis
@@ -546,21 +540,15 @@ fun QweaWallpaperBackdropHost(
             val overlayView = container.findViewWithTag<View>(TAG_OVERLAY_VIEW)
 
             imageView?.apply {
-                val alignScale = if (isSystemWallpaper) GlassAlign.scale else 1f
+                val alignScale = 1f
                 val finalScale = wallpaperScale * alignScale
                 if (scaleX != finalScale) scaleX = finalScale
                 if (scaleY != finalScale) scaleY = finalScale
                 // never move the copy further than the bitmap reaches, so no empty strip can show next to it
                 val maxTx = ((width * finalScale - container.width) / 2f).coerceAtLeast(0f)
                 val maxTy = ((height * finalScale - container.height) / 2f).coerceAtLeast(0f)
-                var tx = if (isSystemWallpaper) GlassAlign.dx * container.width else 0f
-                var ty = if (isSystemWallpaper) GlassAlign.dy * container.height else 0f
-                if (isSystemWallpaper && width > 0 && height > 0 && container.width > 0 && container.height > 0) {
-                    val cTx = tx.coerceIn(-maxTx, maxTx)
-                    val cTy = ty.coerceIn(-maxTy, maxTy)
-                    if (cTx != tx) { tx = cTx; GlassAlign.dx = cTx / container.width }
-                    if (cTy != ty) { ty = cTy; GlassAlign.dy = cTy / container.height }
-                }
+                val tx = 0f
+                val ty = 0f
                 if (translationX != tx) translationX = tx
                 if (translationY != ty) translationY = ty
                 val sysBmp = systemBitmap
@@ -857,327 +845,16 @@ fun QweaLiquidGlassSurfaceInternal(
     refractEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalWallpaperDynamicPalette.current
-    val glassTweaks = LocalLiquidGlassTweaks.current
-    val wallpaperBackdropView = LocalQweaBackdropView.current
-    val modalBackdropView = LocalQweaModalBackdropView.current
-    val isSystemWallpaper = LocalIsSystemWallpaper.current
-    val hasBackdropWallpaper = LocalHasBackdropWallpaper.current
-    val backdropContentVersion = LocalBackdropContentVersion.current
-    val isGlobalBackdropMoving = LocalIsGlassBackdropMoving.current
-
-    val activeBackdropView = if (useModalBackdrop) {
-        modalBackdropView ?: wallpaperBackdropView
-    } else {
-        wallpaperBackdropView
-    }
-
-    val isJigglingOrScaled = abs(wiggleAngleDeg) > 0.01f || abs(contentScale - 1f) > 0.005f
-    val effectiveDynamicBackground = dynamicBackground || isJigglingOrScaled || isGlobalBackdropMoving || useModalBackdrop
-
-    // Run hardware AGSL LiquidGlassView lens when refractEnabled is true and backdropSource has wallpaper pixels.
-    // While morphing/scaling from origin or when Android 13+ blocks pixel readback without permission, render
-    // crisp Compose frosted/crystal rim glass so off-screen transform frames or empty buffers are never captured.
-    val canRefractBackdrop = !IS_ROBOLECTRIC &&
-        refractEnabled &&
-        activeBackdropView != null &&
-        (hasBackdropWallpaper || !isSystemWallpaper)
-
-    val paneHost = LocalGlassPaneHost.current
-    if (canRefractBackdrop && paneHost != null && LocalUseGlassPanes.current && GlassEngine.panes && !useModalBackdrop) {
-        Box(modifier = modifier) {
-            QweaGlassPane(
-                host = paneHost,
-                shape = shape,
-                borderWidth = borderWidth,
-                highlightColor = highlightColor,
-                tintOverride = tintOverride
-            )
-        }
-        return
-    }
-
-    if (!canRefractBackdrop) {
-        Box(
-            modifier = modifier.liquidGlass(
-                shape = shape,
-                highContrast = highContrast,
-                borderWidth = borderWidth,
-                highlightColor = highlightColor,
-                crystalTransparent = isSystemWallpaper && !useModalBackdrop && !hasBackdropWallpaper
-            )
-        )
-        return
-    }
-
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var isResumed by remember { mutableStateOf(true) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> isResumed = true
-                Lifecycle.Event.ON_PAUSE -> isResumed = false
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    var sizePx by remember { mutableStateOf(IntSize.Zero) }
-    var lastBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
-    var glassViewRef by remember { mutableStateOf<LiquidGlassView?>(null) }
-    val jiggleProxyView = remember(context) { JiggleBackdropProxyView(context) }
-
-    // Until the real glass has drawn its first frames, show the frosted fallback in its place so a freshly opened folder / search
-    // surface is never see-through or empty for a moment ("glass loading in after it opens").
-    var glassReady by remember { mutableStateOf(false) }
-    LaunchedEffect(glassViewRef) {
-        if (glassViewRef != null && !glassReady) {
-            repeat(4) { androidx.compose.runtime.withFrameNanos { } }
-            glassReady = true
-        }
-    }
-
-    val latestDynamicActive = rememberUpdatedState(effectiveDynamicBackground && isResumed)
-    DisposableEffect(glassViewRef, effectiveDynamicBackground, isResumed) {
-        val gv = glassViewRef
-        if (gv != null && effectiveDynamicBackground && isResumed) {
-            val choreographer = Choreographer.getInstance()
-            var running = true
-            val callback = object : Choreographer.FrameCallback {
-                override fun doFrame(frameTimeNanos: Long) {
-                    if (!running || !latestDynamicActive.value) return
-                    if (gv.isAttachedToWindow &&
-                        gv.visibility == View.VISIBLE &&
-                        gv.width > 0 &&
-                        gv.height > 0
-                    ) {
-                        gv.invalidate()
-                    }
-                    choreographer.postFrameCallback(this)
-                }
-            }
-            choreographer.postFrameCallback(callback)
-            onDispose {
-                running = false
-                choreographer.removeFrameCallback(callback)
-                gv.postOnAnimation {
-                    if (gv.isAttachedToWindow) {
-                        gv.invalidate()
-                    }
-                }
-            }
-        } else {
-            onDispose { }
-        }
-    }
-
-    val blurFactor = palette.surfaceBlurIntensity.coerceIn(0f, 1f)
-    val resolvedMaterial = if (highContrast) GlassMaterial.REGULAR else GlassMaterial.CLEAR
-
-    val cornerPx = remember(shape, sizePx, density, layoutDirection) {
-        val w = sizePx.width.toFloat().coerceAtLeast(1f)
-        val h = sizePx.height.toFloat().coerceAtLeast(1f)
-        when {
-            shape === CircleShape -> min(w, h) * 0.5f
-            shape is CornerBasedShape -> shape.topStart.toPx(Size(w, h), density)
-            else -> with(density) { 24.dp.toPx() }
-        }.coerceAtLeast(0f)
-    }
-
-    val dispersionFactor = glassTweaks.dispersionScale.coerceIn(0f, 1f)
-    val refractionFactor = glassTweaks.refractionScale.coerceIn(0f, 1f)
-
-    val liquidOn = GlassEngine.liquid
-    // QWEA0 LiquidGlassView computes blurRadius = (4 + blurAmount * 32) * material.blurScale
-    val blurAmountVal = if (!liquidOn) {
-        (0.34f + blurFactor * 0.36f).coerceIn(0.34f, 0.70f)
-    } else if (highContrast) {
-        (0.22f + blurFactor * 0.54f).coerceIn(0.20f, 0.78f)
-    } else {
-        (0.04f + blurFactor * 0.24f).coerceIn(0.04f, 0.30f)
-    }
-    val refractionPx = with(density) {
-        if (!liquidOn) {
-            1.5.dp.toPx()
-        } else {
-            val base = if (highContrast) 18f + blurFactor * 14f else 26f + blurFactor * 18f
-            (base + refractionFactor * if (highContrast) 28f else 48f).dp.toPx()
-        }
-    }
-    val bevelPx = with(density) {
-        if (!liquidOn) 3.dp.toPx() else (10f + blurFactor * 5f + refractionFactor * 14f).dp.toPx()
-    }
-    val edgeSoftnessPx = with(density) { 1.6.dp.toPx() }
-    val dispersionStrengthVal = if (!liquidOn) {
-        0f
-    } else if (highContrast) {
-        0.02f + dispersionFactor * 0.30f
-    } else {
-        0.03f + dispersionFactor * 0.42f
-    }
-    val saturationVal = if (!liquidOn) 125f else if (highContrast) 130f else 144f
-
-    val resolvedTint = tintOverride ?: if (highContrast) {
-        palette.ambientSurfaceTint.copy(alpha = (0.20f + blurFactor * 0.18f).coerceIn(0.14f, 0.42f))
-    } else {
-        Color.White.copy(alpha = 0.08f)
-    }
-
-    val targetConfig = QweaGlassAppliedConfig(
-        backdropIdentityHash = System.identityHashCode(activeBackdropView),
-        backdropContentVersion = backdropContentVersion,
-        material = resolvedMaterial,
-        highContrast = highContrast,
-        isResumed = isResumed,
-        usingJiggleProxy = isJigglingOrScaled,
-        blurAmount = blurAmountVal,
-        refractionPx = refractionPx,
-        bevelPx = bevelPx,
-        edgeSoftnessPx = edgeSoftnessPx,
-        dispersionStrength = dispersionStrengthVal,
-        saturation = saturationVal,
-        cornerPx = cornerPx,
-        tintArgb = resolvedTint.toArgb(),
-        tintAlpha = resolvedTint.alpha
-    )
-
+    // Plain frosted surface: no lens, no refraction, no live backdrop sampling.
     Box(
-        modifier = modifier
-            .clip(shape)
-            .onSizeChanged { newSize ->
-                if (newSize != sizePx) {
-                    sizePx = newSize
-                }
-            }
-            .onGloballyPositioned { coords ->
-                if (!coords.isAttached) return@onGloballyPositioned
-                val newBounds = coords.boundsInRoot()
-                val prev = lastBoundsInRoot
-                if (prev == null ||
-                    abs(newBounds.left - prev.left) > 0.5f ||
-                    abs(newBounds.top - prev.top) > 0.5f ||
-                    abs(newBounds.width - prev.width) > 0.5f ||
-                    abs(newBounds.height - prev.height) > 0.5f
-                ) {
-                    lastBoundsInRoot = newBounds
-                    glassViewRef?.let { gv ->
-                        if (gv.isAttachedToWindow && gv.width > 0 && gv.height > 0) {
-                            gv.invalidate()
-                            schedulePostSettleGlassInvalidate(gv)
-                        }
-                    }
-                }
-            }
-    ) {
-        if (!glassReady) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .liquidGlass(shape = shape, highContrast = highContrast, borderWidth = borderWidth, highlightColor = null)
-            )
-        }
-        AndroidView(
-            factory = { ctx ->
-                NonInteractiveLiquidGlassView(ctx).apply {
-                    isClickable = false
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    enablePressEffect = false
-                    enableDynamicBackground = false
-                    useShaderPipeline = true
-                    useHardwareBlurWhenPossible = true
-                    adaptiveLensScale = true
-                    refractionOutward = false
-                    enableAdaptiveTint = highContrast
-                    setWillNotDraw(false)
-                    glassViewRef = this
-                }
-            },
-            update = { view ->
-                glassViewRef = view
-                if (isJigglingOrScaled && activeBackdropView != null) {
-                    jiggleProxyView.realBackdrop = activeBackdropView
-                    jiggleProxyView.ownerGlassView = view
-                    jiggleProxyView.wiggleAngleDeg = wiggleAngleDeg
-                    jiggleProxyView.contentScale = contentScale
-                    jiggleProxyView.syncBoundsWith(activeBackdropView)
-                }
-                val desiredBackdrop: View? = if (isJigglingOrScaled && activeBackdropView != null) {
-                    jiggleProxyView
-                } else {
-                    activeBackdropView
-                }
-                if (desiredBackdrop != null && view.backdropSource !== desiredBackdrop) {
-                    view.backdropSource = desiredBackdrop
-                }
-
-                val prevConfig = view.getTag(KEY_APPLIED_GLASS_CONFIG) as? QweaGlassAppliedConfig
-                if (prevConfig != targetConfig) {
-                    view.setTag(KEY_APPLIED_GLASS_CONFIG, targetConfig)
-                    view.alpha = 1.0f
-                    view.material = resolvedMaterial
-                    view.enableAdaptiveTint = highContrast
-                    view.enableSensorHighlight = isResumed
-                    // Keep QWEA0's internal self-invalidation disabled; Choreographer drives VSync updates cleanly
-                    view.enableDynamicBackground = false
-                    view.blurAmount = blurAmountVal
-                    view.refractionHeight = refractionPx
-                    view.bevelWidth = bevelPx
-                    view.edgeSoftness = edgeSoftnessPx
-                    view.dispersionStrength = dispersionStrengthVal
-                    view.saturation = saturationVal
-                    view.cornerRadius = cornerPx
-                    view.setGlassTint(resolvedTint.toArgb(), resolvedTint.alpha)
-                    view.invalidate()
-                    if (prevConfig == null ||
-                        prevConfig.backdropContentVersion != targetConfig.backdropContentVersion ||
-                        prevConfig.backdropIdentityHash != targetConfig.backdropIdentityHash
-                    ) {
-                        schedulePostSettleGlassInvalidate(view)
-                    }
-                }
-            },
-            onRelease = { view ->
-                val pending = view.getTag(KEY_PENDING_SETTLE_RUNNABLE) as? Runnable
-                if (pending != null) view.removeCallbacks(pending)
-                view.setTag(KEY_PENDING_SETTLE_RUNNABLE, null)
-                view.setTag(KEY_APPLIED_GLASS_CONFIG, null)
-                jiggleProxyView.realBackdrop = null
-                jiggleProxyView.ownerGlassView = null
-                view.enableSensorHighlight = false
-                view.enableDynamicBackground = false
-                if (glassViewRef === view) {
-                    glassViewRef = null
-                }
-            },
-            modifier = Modifier.fillMaxSize()
+        modifier = modifier.liquidGlass(
+            shape = shape,
+            highContrast = highContrast,
+            borderWidth = borderWidth,
+            highlightColor = highlightColor,
+            crystalTransparent = false
         )
-
-        if (highlightColor != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = borderWidth,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                highlightColor.copy(alpha = 0.92f),
-                                Color.White.copy(alpha = 0.52f),
-                                palette.primaryEdgeTint.copy(alpha = 0.68f),
-                                highlightColor.copy(alpha = 0.85f)
-                            )
-                        ),
-                        shape = shape
-                    )
-            )
-        }
-    }
+    )
 }
 
 private const val LIQUID_GLASS_OPTICAL_RIM_AGSL = """

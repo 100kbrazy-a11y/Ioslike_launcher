@@ -263,70 +263,7 @@ fun LauncherSettingsScreen(
             // Section 1: Appearance & Liquid Glass
             if (matches("wallpaper", "glass", "liquid", "blur", "dispersion", "refraction", "tint", "icon style", "icon pack", "dim")) {
                 item(key = "section_liquid_glass") {
-                    IosSettingsSection(header = "APPEARANCE & LIQUID GLASS", cardColor = cardColor) {
-                        if (matches("wallpaper access", "glass", "files", "system wallpaper")) {
-                            val ctxAccess = androidx.compose.ui.platform.LocalContext.current
-                            IosDisclosureRow(
-                                icon = Icons.Rounded.Wallpaper,
-                                iconTint = IosTeal,
-                                title = "Wallpaper access for glass",
-                                valueText = when {
-                                    isLiveWallpaperActive(ctxAccess) -> "Live"
-                                    canReadSystemWallpaper(ctxAccess) -> "On"
-                                    else -> "Off"
-                                },
-                                onClick = { openWallpaperAccessSettings(ctxAccess) }
-                            )
-                            IosSectionDivider()
-                        }
-
-                        if (prefs.wallpaperMode == com.example.model.WallpaperMode.SYSTEM &&
-                            matches("align", "move", "glass", "wallpaper", "offset")
-                        ) {
-                            val ctxAlign = androidx.compose.ui.platform.LocalContext.current
-                            IosDisclosureRow(
-                                icon = Icons.Rounded.Wallpaper,
-                                iconTint = IosIndigo,
-                                title = "Align glass to wallpaper",
-                                valueText = if (canReadSystemWallpaper(ctxAlign)) "Move" else "Needs access",
-                                onClick = {
-                                    if (canReadSystemWallpaper(ctxAlign)) {
-                                        GlassAlign.editing = true
-                                        onDismiss()
-                                    } else {
-                                        openWallpaperAccessSettings(ctxAlign)
-                                    }
-                                }
-                            )
-                            IosSectionDivider()
-                        }
-
-                        if (matches("liquid glass", "blur", "glass", "frosted")) {
-                            val ctxLiquid = androidx.compose.ui.platform.LocalContext.current
-                            IosSwitchRow(
-                                icon = Icons.Rounded.Widgets,
-                                iconTint = IosTeal,
-                                title = "Liquid glass",
-                                subtitle = "Off gives plain blur glass with no lens effect.",
-                                checked = GlassEngine.liquid,
-                                onCheckedChange = { GlassEngine.setLiquid(ctxLiquid, it) }
-                            )
-                            IosSectionDivider()
-                        }
-
-                        if (matches("glass engine", "strata", "panes", "liquid", "glass")) {
-                            val ctxEngine = androidx.compose.ui.platform.LocalContext.current
-                            IosSwitchRow(
-                                icon = Icons.Rounded.Widgets,
-                                iconTint = IosIndigo,
-                                title = "Strata glass engine",
-                                subtitle = "One layer of real glass that follows every control. Turn off for classic glass.",
-                                checked = GlassEngine.panes,
-                                onCheckedChange = { GlassEngine.set(ctxEngine, it) }
-                            )
-                            IosSectionDivider()
-                        }
-
+                    IosSettingsSection(header = "APPEARANCE", cardColor = cardColor) {
                         if (matches("wallpaper", "background")) {
                             IosDisclosureRow(
                                 icon = Icons.Rounded.Wallpaper,
@@ -474,7 +411,7 @@ fun LauncherSettingsScreen(
                                 ) {
                                     IosIconBadge(Icons.Rounded.BlurOn, IosTeal)
                                     Text(
-                                        text = "Liquid Glass Optics",
+                                        text = "Frosted Surfaces",
                                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                         color = Color.White
                                     )
@@ -486,24 +423,6 @@ fun LauncherSettingsScreen(
                                     valueRange = 0f..1f,
                                     activeColor = IosTeal,
                                     onValueChange = onSurfaceBlurChange
-                                )
-                                IosSliderControl(
-                                    label = "Optical Chromatic Dispersion",
-                                    valueLabel = "${(prefs.glassDispersionScale * 100).toInt()}%",
-                                    value = prefs.glassDispersionScale,
-                                    valueRange = 0f..1f,
-                                    activeColor = IosBlue,
-                                    onValueChange = onGlassDispersionChange,
-                                    sliderTag = "settings_glass_dispersion_slider"
-                                )
-                                IosSliderControl(
-                                    label = "Edge Refraction & Bevel",
-                                    valueLabel = "${(prefs.glassRefractionScale * 100).toInt()}%",
-                                    value = prefs.glassRefractionScale,
-                                    valueRange = 0f..1f,
-                                    activeColor = IosIndigo,
-                                    onValueChange = onGlassRefractionChange,
-                                    sliderTag = "settings_glass_refraction_slider"
                                 )
                             }
                             IosSectionDivider()
@@ -580,7 +499,7 @@ fun LauncherSettingsScreen(
                             IosSwitchRow(
                                 icon = Icons.Rounded.Dock,
                                 iconTint = IosIndigo,
-                                title = "Dock Liquid Glass Bar",
+                                title = "Dock Background",
                                 subtitle = "Show frosted capsule behind Dock apps",
                                 checked = prefs.showDockBackground,
                                 onCheckedChange = onToggleShowDockBackground,

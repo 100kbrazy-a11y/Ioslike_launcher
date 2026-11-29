@@ -343,11 +343,7 @@ fun FolderTile(
             Box(
                 modifier = Modifier
                     .size(effectiveIconSize)
-                    .then(
-                        // the pane glass lives BELOW the Home UI, so a shadow drawn here would sit on top of it as a clear square
-                        if (LocalUseGlassPanes.current && GlassEngine.panes && LocalGlassPaneHost.current != null) Modifier
-                        else Modifier.shadow(6.dp, RoundedCornerShape(corner), ambientColor = Color.Black.copy(alpha = 0.25f))
-                    )
+                    .shadow(6.dp, RoundedCornerShape(corner), ambientColor = Color.Black.copy(alpha = 0.25f))
             ) {
                 QweaLiquidGlassBackground(
                     shape = RoundedCornerShape(corner),
