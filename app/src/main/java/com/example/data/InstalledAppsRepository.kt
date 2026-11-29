@@ -49,7 +49,7 @@ class InstalledAppsRepository(private val context: Context) {
         @Volatile
         private var memoryCachedFiles: List<DeviceFileItem>? = null
         fun createLauncherSettingsApp(
-            iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+            iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
             customIconPackPackage: String? = null
         ): InstalledApp {
             val pair = SquircleIconProcessor.processIconPair(
@@ -97,7 +97,7 @@ class InstalledAppsRepository(private val context: Context) {
      * Loads from disk metadata + disk PNG icon cache in milliseconds before PackageManager finishes.
      */
     suspend fun loadFastSnapshotApps(
-        iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+        iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
         customIconPackPackage: String? = null
     ): List<InstalledApp>? = withContext(Dispatchers.IO) {
         memoryCachedApps?.takeIf {
@@ -180,7 +180,7 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     suspend fun loadInstalledApps(
-        iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+        iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
         customIconPackPackage: String? = null,
         forceRefresh: Boolean = false
     ): List<InstalledApp> = withContext(Dispatchers.IO) {

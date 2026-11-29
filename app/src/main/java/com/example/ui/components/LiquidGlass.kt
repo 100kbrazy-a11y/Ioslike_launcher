@@ -370,13 +370,28 @@ fun QweaWallpaperBackdropHost(
 
     // Note: key `remember` on `wallpaperMode` ONLY (not `resumeTrigger`), so resuming never flashes null
     var systemBitmap by remember(wallpaperMode) { mutableStateOf<Bitmap?>(null) }
+    // Returning to the launcher must be instant: only decode the system wallpaper again when it actually changed
+    // (cheap id check), never on every resume - the decode used to restart the whole glass backdrop each time.
+    var loadedSystemWallpaperId by remember(wallpaperMode) { mutableStateOf(-1) }
     LaunchedEffect(wallpaperMode, resumeTrigger, systemWallpaperEventSeq) {
-        systemBitmap = if (wallpaperMode == WallpaperMode.SYSTEM && !IS_ROBOLECTRIC) {
-            withContext(Dispatchers.IO) {
-                tryLoadSystemWallpaperBitmap(context, maxDimension = 1920)
+        if (wallpaperMode == WallpaperMode.SYSTEM && !IS_ROBOLECTRIC) {
+            val currentId = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+                    } else -2
+                }.getOrDefault(-2)
+            }
+            val unchanged = currentId >= 0 && currentId == loadedSystemWallpaperId && systemBitmap != null
+            if (!unchanged) {
+                val bmp = withContext(Dispatchers.IO) {
+                    tryLoadSystemWallpaperBitmap(context, maxDimension = 1920)
+                }
+                if (bmp != null || systemBitmap == null) systemBitmap = bmp
+                loadedSystemWallpaperId = currentId
             }
         } else {
-            null
+            systemBitmap = null
         }
     }
 
@@ -1087,7 +1102,7 @@ fun rememberWallpaperDynamicPalette(
     val context = LocalContext.current
     var targetPalette by remember { mutableStateOf(WallpaperDynamicPalette()) }
 
-    DisposableEffect(wallpaperMode, resumeTrigger) {
+    DisposableEffect(wallpaperMode) {
         if (wallpaperMode == WallpaperMode.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
             fun updateFromSystemColors(colors: WallpaperColors?) {

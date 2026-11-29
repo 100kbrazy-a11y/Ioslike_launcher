@@ -21,7 +21,6 @@ enum class AppCategory(val displayName: String) {
 }
 
 enum class IconPackMode(val title: String, val subtitle: String) {
-    COLOR_OS("ColorOS Pack", "Aquamorphic cushion squircles & custom icons"),
     IOS_SQUIRCLE("iOS 26 Squircle", "Adaptive layer crop & edge-color fill"),
     MINIMAL_LINE("Minimal Line", "Clean stroked vector glyphs on dark glass")
 }

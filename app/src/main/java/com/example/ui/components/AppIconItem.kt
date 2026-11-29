@@ -77,7 +77,7 @@ import java.util.Locale
 @Immutable
 data class IconVisualConfig(
     val style: IconAppearanceStyle = IconAppearanceStyle.DEFAULT,
-    val iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+    val iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
     val customIconPackPackage: String? = null,
     val tintHue: Float = 225f,
     val nonMainTransparencyFilter: Float = 0.45f,

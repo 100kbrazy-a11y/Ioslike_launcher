@@ -31,7 +31,7 @@ data class LauncherPreferences(
     val wallpaperMode: WallpaperMode = WallpaperMode.SYSTEM,
     val wallpaperPresetId: String = WallpaperPreset.AURORA.id,
     val customWallpaperPath: String? = null,
-    val iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+    val iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
     val customIconPackPackage: String? = null,
     val iconAppearanceStyle: IconAppearanceStyle = IconAppearanceStyle.DEFAULT,
     val isLargeIcons: Boolean = false,
@@ -154,7 +154,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         val iconPackMode = prefs[Keys.ICON_PACK_MODE]?.let {
             runCatching { IconPackMode.valueOf(it) }.getOrNull()
-        } ?: IconPackMode.COLOR_OS
+        } ?: IconPackMode.IOS_SQUIRCLE
 
         val appearanceStyle = prefs[Keys.ICON_APPEARANCE_STYLE]?.let {
             runCatching { IconAppearanceStyle.valueOf(it) }.getOrNull()

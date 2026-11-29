@@ -65,7 +65,7 @@ class ExampleRobolectricTest {
         val viewModel = LauncherViewModel(app)
         val prefs = viewModel.uiState.value.preferences
         assertEquals(WallpaperMode.SYSTEM, prefs.wallpaperMode)
-        assertEquals(IconPackMode.COLOR_OS, prefs.iconPackMode)
+        assertEquals(IconPackMode.IOS_SQUIRCLE, prefs.iconPackMode)
         assertEquals(IconAppearanceStyle.DEFAULT, prefs.iconAppearanceStyle)
         assertTrue(prefs.keepNotes.isNotEmpty())
     }
@@ -678,7 +678,7 @@ class ExampleRobolectricTest {
         }
 
         val internalApp = com.example.data.InstalledAppsRepository.createLauncherSettingsApp(
-            iconPackMode = IconPackMode.COLOR_OS,
+            iconPackMode = IconPackMode.IOS_SQUIRCLE,
             customIconPackPackage = null
         )
         viewModel.launchApp(internalApp)

@@ -319,12 +319,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.allApps.isEmpty()) {
             loadAppsAndFiles(forceRefresh = false)
         } else {
-            viewModelScope.launch {
-                val iconPacks = appsRepo.loadInstalledIconPacks()
-                _uiState.update { it.copy(installedIconPacks = iconPacks) }
+            // Coming back from an app must not do package-manager work every time: refresh the icon pack list at most
+            // every 30 seconds (installs/uninstalls are handled by the package change path).
+            val now = System.currentTimeMillis()
+            if (now - lastIconPackScanMs > 30_000L) {
+                lastIconPackScanMs = now
+                viewModelScope.launch {
+                    val iconPacks = appsRepo.loadInstalledIconPacks()
+                    _uiState.update { it.copy(installedIconPacks = iconPacks) }
+                }
             }
         }
     }
+
+    private var lastIconPackScanMs = 0L
 
     fun refreshInstalledApps() {
         onHomeResumed()

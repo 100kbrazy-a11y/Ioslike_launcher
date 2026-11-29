@@ -376,7 +376,7 @@ fun LauncherSettingsScreen(
                             IosSectionDivider()
                         }
 
-                        if (matches("icon pack", "coloros", "ios", "minimal")) {
+                        if (matches("icon pack", "ios", "minimal")) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -406,7 +406,6 @@ fun LauncherSettingsScreen(
                                 IosSegmentedSelector(
                                     options = IconPackMode.entries.map { mode ->
                                         mode to when (mode) {
-                                            IconPackMode.COLOR_OS -> "ColorOS"
                                             IconPackMode.IOS_SQUIRCLE -> "iOS 26"
                                             IconPackMode.MINIMAL_LINE -> "Minimal"
                                         }

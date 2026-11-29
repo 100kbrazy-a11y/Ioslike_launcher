@@ -1,8 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- No system window animation: coming back to the launcher from an app shows it right away. -->
+    <style name="Theme.MyApplication.NoAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/none</item>
+        <item name="android:activityOpenExitAnimation">@anim/none</item>
+        <item name="android:activityCloseEnterAnimation">@anim/none</item>
+        <item name="android:activityCloseExitAnimation">@anim/none</item>
+        <item name="android:taskOpenEnterAnimation">@anim/none</item>
+        <item name="android:taskOpenExitAnimation">@anim/none</item>
+        <item name="android:taskCloseEnterAnimation">@anim/none</item>
+        <item name="android:taskCloseExitAnimation">@anim/none</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/none</item>
+        <item name="android:taskToFrontExitAnimation">@anim/none</item>
+        <item name="android:taskToBackEnterAnimation">@anim/none</item>
+        <item name="android:taskToBackExitAnimation">@anim/none</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/none</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/none</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/none</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/none</item>
+        <item name="android:wallpaperIntraOpenEnterAnimation">@anim/none</item>
+        <item name="android:wallpaperIntraOpenExitAnimation">@anim/none</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@anim/none</item>
+        <item name="android:wallpaperIntraCloseExitAnimation">@anim/none</item>
+    </style>
+
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowAnimationStyle">@style/Theme.MyApplication.NoAnimation</item>
     </style>
 </resources>

@@ -58,7 +58,7 @@ object SquircleIconProcessor {
         drawable: Drawable?,
         packageName: String = "",
         label: String = "",
-        iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+        iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
         customIconPackPackage: String? = null,
         diskCacheDir: File? = null
     ): ProcessedIconPair? {
@@ -88,15 +88,14 @@ object SquircleIconProcessor {
         }
 
         // 2. Built-in ColorOS or Minimal Line vector packs (ONLY when no 3rd-party custom pack is active
-        //    AND iconPackMode is COLOR_OS or MINIMAL_LINE — or for synthetic internal IslandOS apps!)
+        //    AND iconPackMode is MINIMAL_LINE — or for synthetic internal IslandOS apps!)
         val isInternalLauncherApp = packageName == com.example.model.LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE
         val matchedGlyph = if (customIconPackPackage.isNullOrBlank()) {
             ColorOsIconPack.matchGlyph(packageName, label)
         } else null
 
         if (matchedGlyph != null &&
-            (iconPackMode == IconPackMode.COLOR_OS ||
-                iconPackMode == IconPackMode.MINIMAL_LINE ||
+            (iconPackMode == IconPackMode.MINIMAL_LINE ||
                 (isInternalLauncherApp && drawable == null))
         ) {
             return runCatching {
@@ -134,7 +133,6 @@ object SquircleIconProcessor {
             val finalFullBitmap = when {
                 !customIconPackPackage.isNullOrBlank() -> baseBitmap
                 iconPackMode == IconPackMode.MINIMAL_LINE -> renderMinimalLineFromGlyph(rawFgBitmap)
-                iconPackMode == IconPackMode.COLOR_OS -> applyColorOsFinish(baseBitmap)
                 else -> baseBitmap
             }
 
@@ -153,7 +151,7 @@ object SquircleIconProcessor {
         drawable: Drawable?,
         packageName: String = "",
         label: String = "",
-        iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+        iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
         customIconPackPackage: String? = null
     ): ImageBitmap? {
         return processIconPair(
@@ -170,7 +168,7 @@ object SquircleIconProcessor {
         drawable: Drawable?,
         packageName: String = "",
         label: String = "",
-        iconPackMode: IconPackMode = IconPackMode.COLOR_OS,
+        iconPackMode: IconPackMode = IconPackMode.IOS_SQUIRCLE,
         customIconPackPackage: String? = null
     ): ImageBitmap? {
         return processIconPair(
@@ -418,18 +416,6 @@ object SquircleIconProcessor {
 
     fun enhanceGlyphWithEdgeContours(glyphBitmap: Bitmap, fullSourceBitmap: Bitmap? = null): Bitmap {
         return smoothShadedForegroundGlyph(glyphBitmap, fullSourceBitmap)
-    }
-
-    private fun applyColorOsFinish(source: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val cm = ColorMatrix().apply { setSaturation(1.16f) }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(cm)
-        }
-        canvas.drawBitmap(source, 0f, 0f, paint)
-        ColorOsIconPack.applyAquamorphicSheen(canvas)
-        return output
     }
 
     private fun renderAdaptiveIcon(adaptive: AdaptiveIconDrawable): Bitmap {
