@@ -159,6 +159,8 @@ import com.example.ui.components.LocalQweaModalBackdropView
 import com.example.ui.components.WidgetTapRegistry
 import com.example.ui.components.LocalWallpaperDynamicPalette
 import com.example.ui.components.QweaLiquidGlassBackground
+import com.example.ui.components.GlassAlign
+import com.example.ui.components.GlassAlignOverlay
 import com.example.ui.components.QweaModalBackdropMirrorView
 import com.example.ui.components.QweaWallpaperBackdropHost
 import com.example.ui.components.RemoveAppPromptModal
@@ -546,6 +548,9 @@ fun LauncherScreen(
     }
 
     SideEffect { com.example.ui.components.WidgetActions.addNote = viewModel::addQuickNote }
+    LaunchedEffect(Unit) { GlassAlign.load(context) }
+
+    com.example.ui.components.WallpaperAccessPrompt(isSystemWallpaper = isSystemWallpaper, resumeTrigger = homeResumeTrigger)
 
     BackHandler(enabled = isAnyOverlayActive || state.isJiggleMode || pagerState.currentPage != 1) {
         when {
@@ -762,7 +767,9 @@ fun LauncherScreen(
                     .liquidGlassBackdropSource(
                         state = liquidGlassBackdropState,
                         blurRadiusDp = (14f + state.preferences.surfaceBlurIntensity.coerceIn(0f, 1f) * 20f).dp,
-                        enabled = isSheetBackdropNeeded
+                        enabled = true,
+                        showOnScreen = !isSystemWallpaper || GlassAlign.editing,
+                        redrawKey = effectiveBackdropVersion
                     )
             ) {
                 QweaWallpaperBackdropHost(
@@ -1940,6 +1947,10 @@ fun LauncherScreen(
                 }
             }
 
+
+            if (GlassAlign.editing) {
+                GlassAlignOverlay(onDone = { GlassAlign.save(context); GlassAlign.editing = false })
+            }
 
             // Edit / Settings / Done bar. It lives OUTSIDE the home layer on purpose: its glass bends the Home UI behind it, and the
             // home layer is what that glass captures - inside it, the bar would capture itself and crash.

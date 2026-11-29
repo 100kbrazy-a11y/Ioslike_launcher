@@ -265,7 +265,11 @@ fun rememberLiquidGlassBackdropState(): LiquidGlassBackdropState {
 fun Modifier.liquidGlassBackdropSource(
     state: LiquidGlassBackdropState,
     blurRadiusDp: Dp = 26.dp,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    /** false = only record the content for the native blur, never show it (the real system wallpaper is already on screen) */
+    showOnScreen: Boolean = true,
+    /** changes whenever the recorded content changed, so the blur is re-recorded */
+    redrawKey: Int = 0
 ): Modifier = this
     .onGloballyPositioned { coords ->
         state.originInRoot = coords.positionInRoot()
@@ -278,10 +282,11 @@ fun Modifier.liquidGlassBackdropSource(
             return@drawWithContent
         }
 
+        @Suppress("UNUSED_VARIABLE") val key = redrawKey
         state.rawLayer.record {
             this@drawWithContent.drawContent()
         }
-        drawLayer(state.rawLayer)
+        if (showOnScreen) drawLayer(state.rawLayer)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val radiusPx = blurRadiusDp.toPx().coerceIn(2f, 96f)
@@ -374,7 +379,7 @@ fun QweaWallpaperBackdropHost(
     // (cheap id check), never on every resume - the decode used to restart the whole glass backdrop each time.
     var loadedSystemWallpaperId by remember(wallpaperMode) { mutableStateOf(-1) }
     LaunchedEffect(wallpaperMode, resumeTrigger, systemWallpaperEventSeq) {
-        if (false) {
+        if (wallpaperMode == WallpaperMode.SYSTEM && !IS_ROBOLECTRIC) {
             val currentId = withContext(Dispatchers.IO) {
                 runCatching {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -412,7 +417,10 @@ fun QweaWallpaperBackdropHost(
         customBitmap,
         isWallpaperDimmed,
         blurDp,
-        wallpaperScale
+        wallpaperScale,
+        GlassAlign.dx,
+        GlassAlign.dy,
+        GlassAlign.scale
     ) {
         var h = wallpaperMode.ordinal
         h = 31 * h + activePreset.ordinal
@@ -422,6 +430,9 @@ fun QweaWallpaperBackdropHost(
         h = 31 * h + (if (isWallpaperDimmed) 1 else 0)
         h = 31 * h + (blurDp.value * 10f).toInt()
         h = 31 * h + (wallpaperScale * 100f).toInt()
+        h = 31 * h + (GlassAlign.dx * 10000f).toInt()
+        h = 31 * h + (GlassAlign.dy * 10000f).toInt()
+        h = 31 * h + (GlassAlign.scale * 1000f).toInt()
         h
     }
     LaunchedEffect(backdropContentVersion) {
@@ -527,8 +538,8 @@ fun QweaWallpaperBackdropHost(
             // In SYSTEM mode keep the container INVISIBLE so OS live wallpaper shines behind MainActivity,
             // while BackdropCapture.draw(canvas, container, glassView) and QweaModalBackdropMirrorView
             // still draw imageView + overlayView pixels for lens refraction.
-            val aligning = false
-            val targetVis = if (isSystemWallpaper && !aligning) View.INVISIBLE else View.VISIBLE
+            val aligning = isSystemWallpaper && GlassAlign.editing
+            val targetVis = View.VISIBLE
             if (container.visibility != targetVis) {
                 container.visibility = targetVis
             }
@@ -540,15 +551,21 @@ fun QweaWallpaperBackdropHost(
             val overlayView = container.findViewWithTag<View>(TAG_OVERLAY_VIEW)
 
             imageView?.apply {
-                val alignScale = 1f
+                val alignScale = if (isSystemWallpaper) GlassAlign.scale else 1f
                 val finalScale = wallpaperScale * alignScale
                 if (scaleX != finalScale) scaleX = finalScale
                 if (scaleY != finalScale) scaleY = finalScale
                 // never move the copy further than the bitmap reaches, so no empty strip can show next to it
                 val maxTx = ((width * finalScale - container.width) / 2f).coerceAtLeast(0f)
                 val maxTy = ((height * finalScale - container.height) / 2f).coerceAtLeast(0f)
-                val tx = 0f
-                val ty = 0f
+                var tx = if (isSystemWallpaper) GlassAlign.dx * container.width else 0f
+                var ty = if (isSystemWallpaper) GlassAlign.dy * container.height else 0f
+                if (isSystemWallpaper && width > 0 && height > 0 && container.width > 0 && container.height > 0) {
+                    val cTx = tx.coerceIn(-maxTx, maxTx)
+                    val cTy = ty.coerceIn(-maxTy, maxTy)
+                    if (cTx != tx) { tx = cTx; GlassAlign.dx = cTx / container.width }
+                    if (cTy != ty) { ty = cTy; GlassAlign.dy = cTy / container.height }
+                }
                 if (translationX != tx) translationX = tx
                 if (translationY != ty) translationY = ty
                 val sysBmp = systemBitmap
@@ -1170,8 +1187,11 @@ fun Modifier.liquidGlass(
                 }
             }
 
-            drawRect(color = darkVeil)
-            drawRect(color = baseFill)
+            // a real blur sits behind the panel now, so the tint can be lighter than the see-through fallback
+            val blurBehind = backdropState != null && backdropState.isBackdropBlurAvailable && backdropState.hasRecordedFrame
+            val tintK = if (blurBehind) 0.5f else 1f
+            drawRect(color = darkVeil.copy(alpha = darkVeil.alpha * tintK))
+            drawRect(color = baseFill.copy(alpha = baseFill.alpha * tintK))
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 agslRimShader != null &&

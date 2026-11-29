@@ -264,6 +264,43 @@ fun LauncherSettingsScreen(
             if (matches("wallpaper", "glass", "liquid", "blur", "dispersion", "refraction", "tint", "icon style", "icon pack", "dim")) {
                 item(key = "section_liquid_glass") {
                     IosSettingsSection(header = "APPEARANCE", cardColor = cardColor) {
+                        if (matches("wallpaper access", "blur", "files", "system wallpaper")) {
+                            val ctxAccess = androidx.compose.ui.platform.LocalContext.current
+                            IosDisclosureRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                iconTint = IosTeal,
+                                title = "Wallpaper access for blur",
+                                valueText = when {
+                                    isLiveWallpaperActive(ctxAccess) -> "Live"
+                                    canReadSystemWallpaper(ctxAccess) -> "On"
+                                    else -> "Off"
+                                },
+                                onClick = { openWallpaperAccessSettings(ctxAccess) }
+                            )
+                            IosSectionDivider()
+                        }
+
+                        if (prefs.wallpaperMode == com.example.model.WallpaperMode.SYSTEM &&
+                            matches("align", "move", "blur", "wallpaper", "offset")
+                        ) {
+                            val ctxAlign = androidx.compose.ui.platform.LocalContext.current
+                            IosDisclosureRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                iconTint = IosIndigo,
+                                title = "Align blur to wallpaper",
+                                valueText = if (canReadSystemWallpaper(ctxAlign)) "Move" else "Needs access",
+                                onClick = {
+                                    if (canReadSystemWallpaper(ctxAlign)) {
+                                        GlassAlign.editing = true
+                                        onDismiss()
+                                    } else {
+                                        openWallpaperAccessSettings(ctxAlign)
+                                    }
+                                }
+                            )
+                            IosSectionDivider()
+                        }
+
                         if (matches("wallpaper", "background")) {
                             IosDisclosureRow(
                                 icon = Icons.Rounded.Wallpaper,
@@ -411,7 +448,7 @@ fun LauncherSettingsScreen(
                                 ) {
                                     IosIconBadge(Icons.Rounded.BlurOn, IosTeal)
                                     Text(
-                                        text = "Frosted Surfaces",
+                                        text = "Blur",
                                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                         color = Color.White
                                     )
