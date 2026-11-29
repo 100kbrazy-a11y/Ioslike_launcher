@@ -798,7 +798,7 @@ fun QweaLiquidGlassSurfaceInternal(
     }
 
     val isJigglingOrScaled = abs(wiggleAngleDeg) > 0.01f || abs(contentScale - 1f) > 0.005f
-    val effectiveDynamicBackground = dynamicBackground || isJigglingOrScaled || isGlobalBackdropMoving
+    val effectiveDynamicBackground = dynamicBackground || isJigglingOrScaled || isGlobalBackdropMoving || useModalBackdrop
 
     // Run hardware AGSL LiquidGlassView lens when refractEnabled is true and backdropSource has wallpaper pixels.
     // While morphing/scaling from origin or when Android 13+ blocks pixel readback without permission, render
@@ -857,6 +857,16 @@ fun QweaLiquidGlassSurfaceInternal(
     var lastBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     var glassViewRef by remember { mutableStateOf<LiquidGlassView?>(null) }
     val jiggleProxyView = remember(context) { JiggleBackdropProxyView(context) }
+
+    // Until the real glass has drawn its first frames, show the frosted fallback in its place so a freshly opened folder / search
+    // surface is never see-through or empty for a moment ("glass loading in after it opens").
+    var glassReady by remember { mutableStateOf(false) }
+    LaunchedEffect(glassViewRef) {
+        if (glassViewRef != null && !glassReady) {
+            repeat(4) { androidx.compose.runtime.withFrameNanos { } }
+            glassReady = true
+        }
+    }
 
     val latestDynamicActive = rememberUpdatedState(effectiveDynamicBackground && isResumed)
     DisposableEffect(glassViewRef, effectiveDynamicBackground, isResumed) {
@@ -981,6 +991,13 @@ fun QweaLiquidGlassSurfaceInternal(
                 }
             }
     ) {
+        if (!glassReady) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .liquidGlass(shape = shape, highContrast = highContrast, borderWidth = borderWidth, highlightColor = null)
+            )
+        }
         AndroidView(
             factory = { ctx ->
                 NonInteractiveLiquidGlassView(ctx).apply {

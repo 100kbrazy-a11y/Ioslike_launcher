@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import com.example.liquidglass.GlassMaterial
-import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -194,28 +193,42 @@ class GlassPaneHost(private val context: Context) {
             var visible = false
             if (c != null && bd != null && st.alpha > 0.01f) {
                 val sz = c.size
+                val w = sz.width
+                val h = sz.height
+                // read the control's real transform (zoom, fly-in scale, jiggle rotation) from three corners + centre
                 val tl = c.localToWindow(Offset.Zero)
-                val br = c.localToWindow(Offset(sz.width.toFloat(), sz.height.toFloat()))
-                val left = min(tl.x, br.x) - hostLoc[0]
-                val top = min(tl.y, br.y) - hostLoc[1]
-                val w = abs(br.x - tl.x).roundToInt()
-                val h = abs(br.y - tl.y).roundToInt()
-                if (w >= 2 && h >= 2 && left + w > 0f && top + h > 0f && left < hostW && top < hostH) {
+                val tr = c.localToWindow(Offset(w.toFloat(), 0f))
+                val bl = c.localToWindow(Offset(0f, h.toFloat()))
+                val ctr = c.localToWindow(Offset(w / 2f, h / 2f))
+                val sx = kotlin.math.hypot(tr.x - tl.x, tr.y - tl.y) / w.coerceAtLeast(1)
+                val sy = kotlin.math.hypot(bl.x - tl.x, bl.y - tl.y) / h.coerceAtLeast(1)
+                val rot = Math.toDegrees(kotlin.math.atan2((tr.y - tl.y).toDouble(), (tr.x - tl.x).toDouble())).toFloat()
+                val cx = ctr.x - hostLoc[0]
+                val cy = ctr.y - hostLoc[1]
+                val halfW = w * sx / 2f
+                val halfH = h * sy / 2f
+                if (w >= 2 && h >= 2 && cx + halfW > 0f && cy + halfH > 0f && cx - halfW < hostW && cy - halfH < hostH) {
                     visible = true
                     val lp = view.layoutParams as FrameLayout.LayoutParams
                     if (lp.width != w || lp.height != h || view.width != w || view.height != h) {
                         lp.width = w
                         lp.height = h
                         view.layoutParams = lp
-                        // resize right now, in this frame, so the glass never trails behind
                         view.measure(
                             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
                         )
                         view.layout(0, 0, w, h)
+                        view.pivotX = w / 2f
+                        view.pivotY = h / 2f
                     }
-                    if (view.translationX != left) view.translationX = left
-                    if (view.translationY != top) view.translationY = top
+                    val tx = cx - w / 2f
+                    val ty = cy - h / 2f
+                    if (view.translationX != tx) view.translationX = tx
+                    if (view.translationY != ty) view.translationY = ty
+                    if (view.scaleX != sx) view.scaleX = sx
+                    if (view.scaleY != sy) view.scaleY = sy
+                    if (view.rotation != rot) view.rotation = rot
                     if (view.alpha != st.alpha) view.alpha = st.alpha.coerceIn(0f, 1f)
                     if (view.backdropSource !== bd) view.backdropSource = bd
                     if (appliedSpec[id] != st.spec) {

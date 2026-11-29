@@ -219,9 +219,6 @@ private fun LibraryFolderFullScreen(
                 .fillMaxSize()
                 .graphicsLayer {
                     alpha = animProgress.coerceIn(0f, 1f)
-                    val sc = 0.94f + 0.06f * animProgress.coerceIn(0f, 1f)
-                    scaleX = sc
-                    scaleY = sc
                 }
                 .statusBarsPadding()
         ) {

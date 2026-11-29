@@ -18,6 +18,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -381,10 +382,13 @@ fun LauncherScreen(
     var activeFolderOriginRect by remember { mutableStateOf<Rect?>(null) }
     var pendingLibraryOriginRect by remember { mutableStateOf<Rect?>(null) }
     val folderAnimProgress = remember { Animatable(0f) }
+    // App Library folders fade in and out (like iOS); Home folders keep the spring morph
+    var animatedFolderFromLibrary by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.openFolder, state.isOpenFolderFromLibrary) {
         val targetFolder = state.openFolder
         if (targetFolder != null) {
+            animatedFolderFromLibrary = state.isOpenFolderFromLibrary
             activeAnimatedFolder = targetFolder
             activeFolderOriginRect = if (state.isOpenFolderFromLibrary) {
                 pendingLibraryOriginRect
@@ -393,18 +397,20 @@ fun LauncherScreen(
             }
             folderAnimProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.78f,
-                    stiffness = Spring.StiffnessLow
-                )
+                animationSpec = if (state.isOpenFolderFromLibrary) {
+                    tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                } else {
+                    spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow)
+                }
             )
         } else if (activeAnimatedFolder != null) {
             folderAnimProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.84f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                animationSpec = if (animatedFolderFromLibrary) {
+                    tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                } else {
+                    spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                }
             )
             activeAnimatedFolder = null
             pendingLibraryOriginRect = null
@@ -502,10 +508,23 @@ fun LauncherScreen(
     )
 
     val wallpaperScale by animateFloatAsState(
-        targetValue = if (isOtherModalActive || isAppLibrarySearchActive || (state.openFolder != null && draggingOutFolderId == null) || activeSearchProgress > 0.3f) 1.05f else 1f,
+        targetValue = if (isOtherModalActive || isAppLibrarySearchActive || (state.openFolder != null && draggingOutFolderId == null && !state.isOpenFolderFromLibrary) || activeSearchProgress > 0.3f) 1.05f else 1f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
         label = "wallpaper_scale"
     )
+
+    // The OS draws the system wallpaper itself and never zooms it, so the glass copy must not zoom either. Pin the OS crop to
+    // the centre as well, so "center-crop of the bitmap" is exactly what is on screen behind us.
+    val offsetsView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(isSystemWallpaper) {
+        if (isSystemWallpaper) {
+            runCatching {
+                val wm = android.app.WallpaperManager.getInstance(context)
+                wm.setWallpaperOffsetSteps(1f, 1f)
+                offsetsView.windowToken?.let { wm.setWallpaperOffsets(it, 0.5f, 0.5f) }
+            }
+        }
+    }
 
     val windowSystemBlurDp = maxOf(effectiveBlurDp.value, appLibraryWallpaperBlurDp.value)
     LaunchedEffect(windowSystemBlurDp, isSystemWallpaper) {
@@ -752,7 +771,7 @@ fun LauncherScreen(
                     wallpaperMode = state.preferences.wallpaperMode,
                     activePreset = state.activeWallpaperPreset,
                     customWallpaperPath = state.preferences.customWallpaperPath,
-                    wallpaperScale = wallpaperScale,
+                    wallpaperScale = if (state.preferences.wallpaperMode == WallpaperMode.SYSTEM) 1f else wallpaperScale,
                     isWallpaperDimmed = state.preferences.isWallpaperDimmed,
                     blurDp = appLibraryWallpaperBlurDp,
                     resumeTrigger = homeResumeTrigger,

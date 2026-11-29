@@ -379,8 +379,8 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(top = 14.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Siri Suggestions Header + 4-Column Frosted Glass Pod
-                // Shown when empty (Siri Suggestions) or when matching apps exist (Top Hit Apps)
+                // 1. Suggestions Header + 4-Column Frosted Glass Pod
+                // Shown when empty (Suggestions) or when matching apps exist (Top Hit Apps)
                 if (query.isEmpty() || suggestedOrFilteredApps.isNotEmpty()) {
                     item {
                         Column(
@@ -402,7 +402,7 @@ fun SpotlightSearchOverlay(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (query.isEmpty()) "Siri Suggestions" else "Top Hit Apps",
+                                    text = if (query.isEmpty()) "Suggestions" else "Top Hit Apps",
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.SemiBold
