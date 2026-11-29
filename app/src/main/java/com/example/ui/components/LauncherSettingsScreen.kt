@@ -264,6 +264,22 @@ fun LauncherSettingsScreen(
             if (matches("wallpaper", "glass", "liquid", "blur", "dispersion", "refraction", "tint", "icon style", "icon pack", "dim")) {
                 item(key = "section_liquid_glass") {
                     IosSettingsSection(header = "APPEARANCE & LIQUID GLASS", cardColor = cardColor) {
+                        if (matches("wallpaper access", "glass", "files", "system wallpaper")) {
+                            val ctxAccess = androidx.compose.ui.platform.LocalContext.current
+                            IosDisclosureRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                iconTint = IosTeal,
+                                title = "Wallpaper access for glass",
+                                valueText = when {
+                                    isLiveWallpaperActive(ctxAccess) -> "Live"
+                                    canReadSystemWallpaper(ctxAccess) -> "On"
+                                    else -> "Off"
+                                },
+                                onClick = { openWallpaperAccessSettings(ctxAccess) }
+                            )
+                            IosSectionDivider()
+                        }
+
                         if (matches("wallpaper", "background")) {
                             IosDisclosureRow(
                                 icon = Icons.Rounded.Wallpaper,

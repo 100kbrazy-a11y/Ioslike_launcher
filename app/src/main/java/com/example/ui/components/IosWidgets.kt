@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
@@ -722,5 +723,242 @@ internal fun QuickControlsWidgetContent(spanSize: WidgetSpanSize) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Notes
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Lets widgets reach the app without being handed the view model. Set once by the launcher screen. */
+object WidgetActions {
+    var addNote: (String) -> Unit = {}
+}
+
+private val NotesYellow = Color(0xFFFFD60A)
+
+@Composable
+internal fun NotesWidgetContent(notes: List<com.example.model.KeepNoteItem>, spanSize: WidgetSpanSize) {
+    var composing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    val shown = notes.take(if (spanSize == WidgetSpanSize.SPAN_1X2) 1 else if (spanSize == WidgetSpanSize.SPAN_2X2) 2 else 4)
+
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Notes", color = NotesYellow, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(NotesYellow)
+                    .widgetTap("notes_add") { composing = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("+", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (shown.isEmpty()) {
+            Text("No notes yet. Tap + to write one.", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        }
+        shown.forEach { n ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(n.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    n.content,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    maxLines = if (spanSize == WidgetSpanSize.SPAN_2X3) 3 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    if (composing) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { composing = false },
+            containerColor = Color(0xFF1C1C1E),
+            titleContentColor = Color.White,
+            title = { Text("New note") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Write something…") },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = NotesYellow,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                        cursorColor = NotesYellow
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    WidgetActions.addNote(draft)
+                    draft = ""
+                    composing = false
+                }) { Text("Save", color = NotesYellow) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { composing = false }) {
+                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                }
+            }
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Now playing
+// ---------------------------------------------------------------------------------------------------------------------
+
+private class NowPlayingInfo(
+    val title: String,
+    val artist: String,
+    val art: android.graphics.Bitmap?,
+    val playing: Boolean,
+    val controller: android.media.session.MediaController
+)
+
+private fun listenerEnabled(context: Context): Boolean =
+    androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+@Composable
+internal fun NowPlayingWidgetContent(spanSize: WidgetSpanSize) {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var enabled by remember { mutableStateOf(listenerEnabled(context)) }
+    var info by remember { mutableStateOf<NowPlayingInfo?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = listenerEnabled(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    DisposableEffect(enabled) {
+        if (!enabled) {
+            info = null
+            return@DisposableEffect onDispose { }
+        }
+        val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+        val component = android.content.ComponentName(context, com.example.MediaAccessService::class.java)
+        var bound: android.media.session.MediaController? = null
+        fun publish(c: android.media.session.MediaController?) {
+            if (c == null) { info = null; return }
+            val md = c.metadata
+            val title = md?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+                ?: md?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "Unknown"
+            val artist = md?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+                ?: md?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
+            val art = md?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: md?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+                ?: md?.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val playing = c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+            info = NowPlayingInfo(title, artist, art, playing, c)
+        }
+        val controllerCallback = object : android.media.session.MediaController.Callback() {
+            override fun onPlaybackStateChanged(state: android.media.session.PlaybackState?) { publish(bound) }
+            override fun onMetadataChanged(metadata: android.media.MediaMetadata?) { publish(bound) }
+        }
+        fun bind(c: android.media.session.MediaController?) {
+            if (bound?.sessionToken != c?.sessionToken) {
+                runCatching { bound?.unregisterCallback(controllerCallback) }
+                bound = c
+                runCatching { c?.registerCallback(controllerCallback) }
+            }
+            publish(c)
+        }
+        fun refresh() {
+            val list = runCatching { msm?.getActiveSessions(component) }.getOrNull().orEmpty()
+            val pick = list.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
+            bind(pick)
+        }
+        val sessionsListener = android.media.session.MediaSessionManager.OnActiveSessionsChangedListener { refresh() }
+        runCatching { msm?.addOnActiveSessionsChangedListener(sessionsListener, component) }
+        refresh()
+        onDispose {
+            runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
+            runCatching { bound?.unregisterCallback(controllerCallback) }
+        }
+    }
+
+    val i = info
+    if (!enabled) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widgetTap("np_enable") { context.safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("🎵", fontSize = 28.sp)
+            Text("Show what's playing", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Tap, then switch on Home", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+        }
+        return
+    }
+    if (i == null) {
+        Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("🎧", fontSize = 28.sp)
+            Text("Nothing playing", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        return
+    }
+
+    val compact = spanSize == WidgetSpanSize.SPAN_1X2
+    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val artSize = if (compact) 56.dp else 72.dp
+        Box(
+            modifier = Modifier.size(artSize).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (i.art != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = i.art.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text("🎵", fontSize = 26.sp)
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(i.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(i.artist, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                TransportButton("⏮", "np_prev") { runCatching { i.controller.transportControls.skipToPrevious() } }
+                TransportButton(if (i.playing) "⏸" else "▶", "np_play") {
+                    runCatching { if (i.playing) i.controller.transportControls.pause() else i.controller.transportControls.play() }
+                }
+                TransportButton("⏭", "np_next") { runCatching { i.controller.transportControls.skipToNext() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransportButton(symbol: String, key: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .widgetTap(key, onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(symbol, color = Color.White, fontSize = 15.sp)
     }
 }

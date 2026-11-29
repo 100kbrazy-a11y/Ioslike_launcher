@@ -142,7 +142,9 @@ enum class WidgetType(
     WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SPAN_2X2),
     WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.SPAN_1X2),
     STOPWATCH_TIMER("Stopwatch & Timer", "Start, lap and count down on Home", WidgetSpanSize.SPAN_2X2),
-    QUICK_CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2)
+    QUICK_CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2),
+    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SPAN_2X2),
+    NOW_PLAYING("Now Playing", "Current song with play, skip & artwork", WidgetSpanSize.SPAN_2X2)
 }
 
 sealed interface HomeItem {

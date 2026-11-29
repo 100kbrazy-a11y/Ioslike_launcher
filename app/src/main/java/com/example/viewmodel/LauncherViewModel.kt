@@ -1173,6 +1173,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         appsRepo.openOrSearchKeepNotes(query)
     }
 
+    fun addQuickNote(text: String) {
+        if (text.isBlank()) return
+        hapticIfEnabled()
+        viewModelScope.launch {
+            val first = text.trim().lines().first()
+            prefsRepo.addKeepNote(title = first.take(36), content = text.trim())
+            _uiState.update { it.copy(toastMessage = "Note saved") }
+        }
+    }
+
     fun createKeepNoteAndOpen(text: String) {
         hapticIfEnabled()
         viewModelScope.launch {

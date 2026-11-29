@@ -658,6 +658,8 @@ fun HomeWidgetCard(
                     )
                     WidgetType.STOPWATCH_TIMER -> StopwatchTimerWidgetContent(spanSize = spanSize)
                     WidgetType.QUICK_CONTROLS -> QuickControlsWidgetContent(spanSize = spanSize)
+                    WidgetType.NOTES -> NotesWidgetContent(notes = state.preferences.keepNotes, spanSize = spanSize)
+                    WidgetType.NOW_PLAYING -> NowPlayingWidgetContent(spanSize = spanSize)
                 }
             }
         }

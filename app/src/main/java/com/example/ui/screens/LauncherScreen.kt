@@ -500,6 +500,9 @@ fun LauncherScreen(
         }
     }
 
+    SideEffect { com.example.ui.components.WidgetActions.addNote = viewModel::addQuickNote }
+    com.example.ui.components.WallpaperAccessPrompt(isSystemWallpaper = isSystemWallpaper, resumeTrigger = homeResumeTrigger)
+
     BackHandler(enabled = isAnyOverlayActive || state.isJiggleMode || pagerState.currentPage != 1) {
         when {
             state.removingAppPrompt != null -> viewModel.promptRemoveApp(null)
@@ -1173,8 +1176,10 @@ fun LauncherScreen(
                                                                         WidgetType.QUICK_APPS -> {
                                                                             latestState.recentApps.firstOrNull()?.let(viewModel::launchApp)
                                                                         }
+                                                                        WidgetType.NOTES -> viewModel.searchInKeepNotes("")
                                                                         WidgetType.WORLD_CLOCKS,
                                                                         WidgetType.STOPWATCH_TIMER,
+                                                                        WidgetType.NOW_PLAYING,
                                                                         WidgetType.QUICK_CONTROLS -> Unit
                                                                     }
                                                                 }

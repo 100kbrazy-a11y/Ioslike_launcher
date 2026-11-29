@@ -627,17 +627,31 @@ private const val KEY_BOUND_BLUR = 0x7f0b0005
 private const val KEY_APPLIED_GLASS_CONFIG = 0x7f0b0006
 private const val KEY_PENDING_SETTLE_RUNNABLE = 0x7f0b0007
 
+/**
+ * Android only hands the real system wallpaper to apps that hold file access (READ_EXTERNAL_STORAGE up to Android 12,
+ * "All files access" on 13+). Without it the calls below quietly return the phone's DEFAULT wallpaper - a picture that does
+ * not match what the user actually sees - so we refuse to use them and the glass stays frosted instead of bending the wrong image.
+ */
+internal fun canReadSystemWallpaper(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) return true
+    return androidx.core.content.ContextCompat.checkSelfPermission(
+        context, android.Manifest.permission.READ_EXTERNAL_STORAGE
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+}
+
+internal fun isLiveWallpaperActive(context: android.content.Context): Boolean =
+    runCatching { WallpaperManager.getInstance(context).wallpaperInfo != null }.getOrDefault(false)
+
 private fun tryLoadSystemWallpaperBitmap(context: android.content.Context, maxDimension: Int): Bitmap? = runCatching {
     val wm = WallpaperManager.getInstance(context) ?: return@runCatching null
-    val drawable = if (wm.wallpaperInfo != null) {
-        // Zero-permission preview thumbnail for Live Wallpapers
-        runCatching { wm.wallpaperInfo?.loadThumbnail(context.packageManager) }.getOrNull()
-    } else {
-        runCatching { wm.peekDrawable() }.getOrNull()
-            ?: runCatching { wm.peekFastDrawable() }.getOrNull()
-            ?: runCatching { wm.drawable }.getOrNull()
-            ?: runCatching { wm.fastDrawable }.getOrNull()
-    }
+    // A live wallpaper only has a preview thumbnail (never what is on screen) and without file access we would get the default
+    // wallpaper: in both cases there is nothing true to bend, so use frosted glass rather than a mismatching copy.
+    if (wm.wallpaperInfo != null) return@runCatching null
+    if (!canReadSystemWallpaper(context)) return@runCatching null
+    val drawable = runCatching { wm.peekDrawable() }.getOrNull()
+        ?: runCatching { wm.peekFastDrawable() }.getOrNull()
+        ?: runCatching { wm.drawable }.getOrNull()
+        ?: runCatching { wm.fastDrawable }.getOrNull()
 
     if (drawable != null) {
         val rawW = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxDimension
