@@ -1,0 +1,47 @@
+# Builds IslandOS and uploads the APK as a workflow artifact.
+name: Build APK
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "public/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Debug keystore (the build config expects ./debug.keystore)
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          touch .env
+
+      - name: Compile
+        run: gradle --no-daemon assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IslandOS-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
