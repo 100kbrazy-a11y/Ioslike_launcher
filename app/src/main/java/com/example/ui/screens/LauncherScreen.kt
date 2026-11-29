@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1555,7 +1556,9 @@ fun LauncherScreen(
                         CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
                         HorizontalPager(
                             state = pagerState,
-                            userScrollEnabled = !isTouchingGridItem && draggedItem == null && !isFingerDraggingSearch,
+                            // A page settle can always be caught mid-flight with a new swipe (even when a finger lands on an icon); only a real
+                            // icon pickup / drag locks paging.
+                            userScrollEnabled = (!isTouchingGridItem || pagerState.isScrollInProgress) && draggedItem == null && !isFingerDraggingSearch,
                             // Snappier paging: a shorter, stiffer settle and a lower threshold, one page per flick
                             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
                                 state = pagerState,
