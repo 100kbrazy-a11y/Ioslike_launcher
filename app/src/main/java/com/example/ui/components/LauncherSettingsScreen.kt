@@ -160,9 +160,6 @@ fun LauncherSettingsScreen(
     val cardColor = remember(palette.ambientSurfaceTint) {
         lerp(IosCardSurface, palette.ambientSurfaceTint, 0.16f)
     }
-    val settingsApp = remember(state.allApps) {
-        state.allApps.firstOrNull { it.packageName == LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE }
-    }
 
     Box(
         modifier = Modifier
@@ -200,11 +197,11 @@ fun LauncherSettingsScreen(
             item(key = "header_title_search") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Launcher Settings",
+                        text = "Settings",
                         style = MaterialTheme.typography.displayMedium.copy(
-                            fontSize = 33.sp,
+                            fontSize = 36.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp
+                            letterSpacing = (-0.8).sp
                         ),
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -214,8 +211,9 @@ fun LauncherSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF2C2C2E).copy(alpha = 0.85f))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.09f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,54 +254,6 @@ fun LauncherSettingsScreen(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clickable { searchQuery = "" }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Apple-style Identity Header Card
-            if (q.isEmpty()) {
-                item(key = "profile_banner") {
-                    val wallpaperSummary = when (prefs.wallpaperMode) {
-                        WallpaperMode.SYSTEM -> "System Wallpaper"
-                        WallpaperMode.PRESET -> state.activeWallpaperPreset.title
-                        WallpaperMode.CUSTOM_PHOTO -> "Custom Photo"
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardColor)
-                            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        SquircleAppIcon(
-                            fittedIcon = settingsApp?.fittedIcon,
-                            foregroundGlyph = settingsApp?.foregroundGlyph,
-                            drawable = settingsApp?.icon,
-                            packageName = LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE,
-                            label = "Launcher Settings",
-                            size = 56.dp,
-                            cornerRadius = 15.dp
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "IslandOS Launcher",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = Color.White
-                            )
-                            Text(
-                                text = "$wallpaperSummary • ${state.allApps.size} Apps • ${prefs.iconPackMode.title}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                                color = IosSecondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -863,14 +813,25 @@ private fun IosSettingsSection(
                 letterSpacing = 0.5.sp
             ),
             color = IosSecondaryText,
-            modifier = Modifier.padding(start = 16.dp)
+            modifier = Modifier.padding(start = 18.dp)
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardColor)
-                .border(0.6.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            cardColor.copy(alpha = 0.96f),
+                            cardColor.copy(alpha = 0.86f)
+                        )
+                    )
+                )
+                .border(
+                    0.8.dp,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.04f))),
+                    RoundedCornerShape(24.dp)
+                ),
             content = content
         )
     }
@@ -879,7 +840,7 @@ private fun IosSettingsSection(
 @Composable
 private fun IosSectionDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 58.dp),
+        modifier = Modifier.padding(start = 60.dp, end = 16.dp),
         thickness = 0.5.dp,
         color = IosSeparator
     )
@@ -892,9 +853,9 @@ private fun IosIconBadge(
 ) {
     Box(
         modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(7.5.dp))
-            .background(tint),
+            .size(32.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.92f), tint.copy(alpha = 0.66f)))),
         contentAlignment = Alignment.Center
     ) {
         Icon(

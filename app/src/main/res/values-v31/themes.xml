@@ -5,6 +5,8 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowAnimationStyle">@style/Theme.MyApplication.NoAnimation</item>
+        <!-- lets the system blur the live wallpaper behind the launcher (search, folders, library) -->
+        <item name="android:windowIsTranslucent">true</item>
         <!-- no splash flash when the launcher process has to start again -->
         <item name="android:windowSplashScreenAnimationDuration">0</item>
         <item name="android:windowSplashScreenBackground">@android:color/transparent</item>

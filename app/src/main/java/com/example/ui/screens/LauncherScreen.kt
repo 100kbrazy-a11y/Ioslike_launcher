@@ -91,6 +91,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -152,6 +153,7 @@ import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LocalLiquidGlassTweaks
 import com.example.ui.components.LocalQweaBackdropView
 import com.example.ui.components.LocalQweaModalBackdropView
+import com.example.ui.components.WidgetTapRegistry
 import com.example.ui.components.LocalWallpaperDynamicPalette
 import com.example.ui.components.QweaLiquidGlassBackground
 import com.example.ui.components.QweaModalBackdropMirrorView
@@ -234,7 +236,10 @@ fun LauncherScreen(
             gridPositions = state.preferences.homeGridPositions
         )
     }
-    val homePageCount = homePages.size.coerceAtLeast(1)
+    // In edit mode one extra empty page is offered after the last one: drag an app or widget onto it to create a new page.
+    // It disappears again on Done if nothing was dropped there (empty trailing pages are never saved).
+    val hasTrailingEditPage = state.isJiggleMode && homePages.lastOrNull().orEmpty().isNotEmpty()
+    val homePageCount = homePages.size.coerceAtLeast(1) + if (hasTrailingEditPage) 1 else 0
     val totalPages = 1 + homePageCount + 1
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { totalPages })
 
@@ -1179,14 +1184,19 @@ fun LauncherScreen(
                                                                 viewModel.openFolder(item)
                                                             }
                                                             is HomeItem.WidgetCard -> {
-                                                                if (!latestState.isJiggleMode) {
+                                                                if (!latestState.isJiggleMode && !WidgetTapRegistry.dispatch(downRootPos)) {
                                                                     when (item.type) {
                                                                         WidgetType.CLOCK_CALENDAR -> viewModel.openCalendarApp()
+                                                                        WidgetType.CALENDAR_MONTH -> viewModel.openCalendarApp()
                                                                         WidgetType.SOLAR_ARC -> viewModel.openWeatherAppOrForecast()
+                                                                        WidgetType.WEATHER -> viewModel.openWeatherAppOrForecast()
                                                                         WidgetType.BATTERY_DEVICE -> viewModel.setWallpaperSheetOpen(true)
                                                                         WidgetType.QUICK_APPS -> {
                                                                             latestState.recentApps.firstOrNull()?.let(viewModel::launchApp)
                                                                         }
+                                                                        WidgetType.WORLD_CLOCKS,
+                                                                        WidgetType.STOPWATCH_TIMER,
+                                                                        WidgetType.QUICK_CONTROLS -> Unit
                                                                     }
                                                                 }
                                                             }
@@ -2479,9 +2489,12 @@ private fun JiggleGlassCapsuleButton(
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
+            // Bends the Home UI (icons, widgets) behind the bar - not just the bare wallpaper
             QweaLiquidGlassBackground(
                 shape = CircleShape,
-                highContrast = false
+                highContrast = false,
+                useModalBackdrop = true,
+                dynamicBackground = true
             )
             if (icon != null) {
                 Icon(
@@ -2606,6 +2619,40 @@ private fun StrictHomeGridPage(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val palette = LocalWallpaperDynamicPalette.current
 
+    // Edit mode: the whole page zooms out smoothly and a soft curved frame appears around the grid
+    val editProgress by animateFloatAsState(
+        targetValue = if (state.isJiggleMode) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+        label = "edit_zoom"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val s = 1f - 0.10f * editProgress
+                scaleX = s
+                scaleY = s
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.42f)
+            }
+            .drawBehind {
+                if (editProgress > 0.01f) {
+                    val inset = 6.dp.toPx()
+                    val top = 0f
+                    val bottom = size.height - (navBottom + 142.dp).toPx()
+                    val corner = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx())
+                    val tl = Offset(inset, top)
+                    val sz = androidx.compose.ui.geometry.Size(size.width - inset * 2f, (bottom - top).coerceAtLeast(0f))
+                    drawRoundRect(color = Color.White.copy(alpha = 0.07f * editProgress), topLeft = tl, size = sz, cornerRadius = corner)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.20f * editProgress),
+                        topLeft = tl,
+                        size = sz,
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
+    ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -2722,6 +2769,7 @@ private fun StrictHomeGridPage(
                 }
             }
         }
+    }
     }
 }
 

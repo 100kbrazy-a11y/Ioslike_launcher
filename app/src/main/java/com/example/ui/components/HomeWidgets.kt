@@ -646,6 +646,18 @@ fun HomeWidgetCard(
                         spanSize = spanSize,
                         onLaunchApp = { app -> if (!isJiggleMode) onLaunchApp(app) }
                     )
+                    WidgetType.CALENDAR_MONTH -> CalendarMonthWidgetContent(
+                        timeMillis = state.currentTimeMillis,
+                        spanSize = spanSize
+                    )
+                    WidgetType.WEATHER -> WeatherWidgetContent(spanSize = spanSize)
+                    WidgetType.WORLD_CLOCKS -> WorldClocksWidgetContent(
+                        timeMillis = state.currentTimeMillis,
+                        spanSize = spanSize,
+                        use24h = state.preferences.use24HourClock
+                    )
+                    WidgetType.STOPWATCH_TIMER -> StopwatchTimerWidgetContent(spanSize = spanSize)
+                    WidgetType.QUICK_CONTROLS -> QuickControlsWidgetContent(spanSize = spanSize)
                 }
             }
         }

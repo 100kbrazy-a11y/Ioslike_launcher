@@ -137,7 +137,12 @@ enum class WidgetType(
     CLOCK_CALENDAR("Clock & Date", "Live time and calendar card", WidgetSpanSize.SPAN_2X2),
     BATTERY_DEVICE("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SPAN_2X2),
     SOLAR_ARC("Solar Rhythm", "Daylight progress & time phase", WidgetSpanSize.SPAN_1X2),
-    QUICK_APPS("Siri Suggestions", "Recent & suggested launch grid", WidgetSpanSize.SPAN_2X3)
+    QUICK_APPS("Siri Suggestions", "Recent & suggested launch grid", WidgetSpanSize.SPAN_2X3),
+    CALENDAR_MONTH("Calendar", "Month view with today highlighted", WidgetSpanSize.SPAN_2X2),
+    WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SPAN_2X2),
+    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.SPAN_1X2),
+    STOPWATCH_TIMER("Stopwatch & Timer", "Start, lap and count down on Home", WidgetSpanSize.SPAN_2X2),
+    QUICK_CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2)
 }
 
 sealed interface HomeItem {
