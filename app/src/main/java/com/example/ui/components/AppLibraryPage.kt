@@ -678,8 +678,9 @@ fun AppLibraryPage(
             }
 
             CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-                val underBarDp = 68.dp // spacer + search bar + spacer: the grid extends up behind them
-                val underBarPx = with(pullDensity) { underBarDp.roundToPx() }
+                val underBarDp = 82.dp // spacer + search bar + gap: the grid extends up behind them, first row rests at the end of the fade
+                val underBarShiftDp = 68.dp
+                val underBarPx = with(pullDensity) { underBarShiftDp.roundToPx() }
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(2),
@@ -699,8 +700,9 @@ fun AppLibraryPage(
                         .drawWithContent {
                             drawContent()
                             // content slides behind the bar and fades out instead of being cut off by a hard edge
-                            val fadeStart = underBarPx * 0.55f
-                            val fadeEnd = underBarPx + 34.dp.toPx()
+                            // fully hidden behind the bar's middle, fully visible exactly where the first row rests
+                            val fadeStart = 48.dp.toPx()
+                            val fadeEnd = underBarDp.toPx()
                             drawRect(
                                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                                     colorStops = arrayOf(
@@ -721,24 +723,7 @@ fun AppLibraryPage(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(podGroups, key = { it.id }) { pod ->
-                        Box(
-                            modifier = Modifier.graphicsLayer {
-                                // blur ramps up as a card's top edge climbs behind the search bar
-                                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                                    val y = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == pod.id }?.offset?.y
-                                    if (y != null) {
-                                        val zone = underBarPx + 70.dp.toPx()
-                                        val t = ((zone - y) / zone).coerceIn(0f, 1f)
-                                        if (t > 0.01f) {
-                                            val r = t * 14.dp.toPx()
-                                            renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                                r, r, androidx.compose.ui.graphics.TileMode.Decal
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        ) {
+                        Box {
                             CategoryPodCard(
                                 title = pod.title,
                                 apps = pod.apps,

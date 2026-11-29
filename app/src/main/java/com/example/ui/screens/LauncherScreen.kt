@@ -381,7 +381,7 @@ fun LauncherScreen(
                         )
                     }
                     viewModel.performDragPickupTickHaptic()
-                    pagerState.animateScrollToPage(targetHomeIdx + 1)
+                    pagerState.animateScrollToPage(targetHomeIdx + 1, animationSpec = spring(dampingRatio = 1f, stiffness = 1200f))
                 } else {
                     break
                 }
@@ -563,7 +563,7 @@ fun LauncherScreen(
             isAppLibrarySearchActive -> isAppLibrarySearchActive = false
             state.openFolder != null -> viewModel.openFolder(null)
             state.isJiggleMode -> viewModel.setJiggleMode(false)
-            pagerState.currentPage != 1 -> scope.launch { pagerState.animateScrollToPage(1) }
+            pagerState.currentPage != 1 -> scope.launch { pagerState.animateScrollToPage(1, animationSpec = spring(dampingRatio = 1f, stiffness = 1200f)) }
         }
     }
 
@@ -1534,6 +1534,13 @@ fun LauncherScreen(
                         HorizontalPager(
                             state = pagerState,
                             userScrollEnabled = !isTouchingGridItem && draggedItem == null && !isFingerDraggingSearch,
+                            // Snappier paging: a shorter, stiffer settle and a lower threshold, one page per flick
+                            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                                state = pagerState,
+                                pagerSnapDistance = androidx.compose.foundation.pager.PagerSnapDistance.atMost(1),
+                                snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 1500f),
+                                snapPositionalThreshold = 0.3f
+                            ),
                             modifier = Modifier.fillMaxSize()
                         ) { pageIndex ->
                                 when {
@@ -2399,7 +2406,7 @@ fun LauncherScreen(
                             settleSearchTo(open = true)
                         },
                         onDotClick = { homeIdx ->
-                            scope.launch { pagerState.animateScrollToPage(homeIdx + 1) }
+                            scope.launch { pagerState.animateScrollToPage(homeIdx + 1, animationSpec = spring(dampingRatio = 1f, stiffness = 1200f)) }
                         },
                         onQueryChange = viewModel::updateSpotlightQuery,
                         onLaunchApp = viewModel::launchApp,
