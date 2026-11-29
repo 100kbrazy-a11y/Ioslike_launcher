@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">IslandOS</string>
+    <string name="search_label">Search</string>
+    <string name="search_placeholder">Search apps &amp; actions</string>
+    <string name="app_library_title">App Library</string>
+    <string name="today_view_title">Today</string>
+    <string name="wallpaper_picker_title">Wallpaper &amp; Style</string>
+</resources>

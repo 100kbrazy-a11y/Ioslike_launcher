@@ -1,0 +1,6 @@
+{
+  "name": "IslandOS",
+  "description": "An iOS 26 Liquid Glass Android home launcher with adaptive squircle icon fitting, drag-and-drop custom app groups, clear frosted folders, Today View widgets, App Library, and scroll-reactive Spotlight Search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
