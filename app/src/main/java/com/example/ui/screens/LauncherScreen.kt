@@ -735,27 +735,6 @@ fun LauncherScreen(
                     .zIndex(1f)
                     .padding(top = safeTopPadding)
             ) {
-                // Top Edit / Done Bar kept physically OUTSIDE the home gesture pointerInput so clicks are never intercepted
-                AnimatedVisibility(
-                    visible = state.isJiggleMode,
-                    enter = fadeIn(tween(180)) + slideInVertically { -it / 2 },
-                    exit = fadeOut(tween(140)) + slideOutVertically { -it / 2 },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .zIndex(3f)
-                        .onGloballyPositioned { coords ->
-                            jiggleTopBarBottomInRoot = coords.boundsInRoot().bottom
-                        }
-                ) {
-                    JiggleTopActionBar(
-                        onEditClick = {
-                            viewModel.setHomeMenuOpen(!latestState.isHomeMenuOpen)
-                        },
-                        onSettingsClick = { viewModel.setLauncherSettingsScreenOpen(true) },
-                        onDoneClick = { viewModel.setJiggleMode(false) }
-                    )
-                }
-
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1863,6 +1842,35 @@ fun LauncherScreen(
                         }
                     }
                 }
+            }
+
+            // Edit / Settings / Done bar. It lives OUTSIDE the home layer on purpose: its glass bends the Home UI behind it, and the
+            // home layer is what that glass captures - inside it, the bar would capture itself and crash.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(3.5f)
+                    .padding(top = safeTopPadding)
+            ) {
+                AnimatedVisibility(
+                    visible = state.isJiggleMode,
+                    enter = fadeIn(tween(180)) + slideInVertically { -it / 2 },
+                    exit = fadeOut(tween(140)) + slideOutVertically { -it / 2 },
+                    modifier = Modifier
+                        .zIndex(3f)
+                        .onGloballyPositioned { coords ->
+                            jiggleTopBarBottomInRoot = coords.boundsInRoot().bottom
+                        }
+                ) {
+                    JiggleTopActionBar(
+                        onEditClick = {
+                            viewModel.setHomeMenuOpen(!latestState.isHomeMenuOpen)
+                        },
+                        onSettingsClick = { viewModel.setLauncherSettingsScreenOpen(true) },
+                        onDoneClick = { viewModel.setJiggleMode(false) }
+                    )
+                }
+
             }
 
             // Smooth Origin-to-Center Morphing Folder Overlay Modal (supports drag reorder & drag-out onto Home/Dock)
