@@ -576,13 +576,16 @@ fun HomeWidgetCard(
     state: LauncherUiState,
     isJiggleMode: Boolean = false,
     fillCellBounds: Boolean = false,
+    edgeInsetH: androidx.compose.ui.unit.Dp = 4.dp,
+    edgeInsetTop: androidx.compose.ui.unit.Dp = 4.dp,
+    edgeInsetBottom: androidx.compose.ui.unit.Dp = 4.dp,
     onLaunchApp: (InstalledApp) -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onRemoveWidget: (() -> Unit)? = null,
     onCycleSpanSize: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(if (spanSize.rowSpan == 1) 22.dp else 26.dp)
     val jiggleAngleState: androidx.compose.runtime.State<Float>? = if (isJiggleMode) {
         val infiniteTransition = rememberInfiniteTransition(label = "widget_jiggle_${type.name}")
         val angle = infiniteTransition.animateFloat(
@@ -614,7 +617,11 @@ fun HomeWidgetCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (fillCellBounds) 4.dp else 0.dp)
+                .then(
+                    if (fillCellBounds) Modifier.padding(
+                        start = edgeInsetH, end = edgeInsetH, top = edgeInsetTop, bottom = edgeInsetBottom
+                    ) else Modifier
+                )
         ) {
             QweaLiquidGlassBackground(
                 shape = shape,
@@ -624,7 +631,10 @@ fun HomeWidgetCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 13.dp, vertical = 11.dp)
+                    .padding(
+                        horizontal = if (spanSize.rowSpan == 1) 14.dp else 16.dp,
+                        vertical = if (spanSize.rowSpan == 1) 8.dp else if (spanSize.rowSpan == 2) 14.dp else 16.dp
+                    )
             ) {
                 when (type) {
                     WidgetType.CLOCK_CALENDAR -> ClockCalendarWidgetContent(

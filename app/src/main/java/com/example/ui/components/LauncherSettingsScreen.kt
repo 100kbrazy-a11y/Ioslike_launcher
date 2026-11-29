@@ -280,6 +280,19 @@ fun LauncherSettingsScreen(
                             IosSectionDivider()
                         }
 
+                        if (matches("glass engine", "strata", "panes", "liquid", "glass")) {
+                            val ctxEngine = androidx.compose.ui.platform.LocalContext.current
+                            IosSwitchRow(
+                                icon = Icons.Rounded.Widgets,
+                                iconTint = IosIndigo,
+                                title = "Strata glass engine",
+                                subtitle = "One layer of real glass that follows every control. Turn off for classic glass.",
+                                checked = GlassEngine.panes,
+                                onCheckedChange = { GlassEngine.set(ctxEngine, it) }
+                            )
+                            IosSectionDivider()
+                        }
+
                         if (matches("wallpaper", "background")) {
                             IosDisclosureRow(
                                 icon = Icons.Rounded.Wallpaper,

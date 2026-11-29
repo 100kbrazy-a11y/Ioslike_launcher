@@ -808,6 +808,20 @@ fun QweaLiquidGlassSurfaceInternal(
         activeBackdropView != null &&
         (hasBackdropWallpaper || !isSystemWallpaper)
 
+    val paneHost = LocalGlassPaneHost.current
+    if (canRefractBackdrop && paneHost != null && LocalUseGlassPanes.current && GlassEngine.panes && !useModalBackdrop) {
+        Box(modifier = modifier) {
+            QweaGlassPane(
+                host = paneHost,
+                shape = shape,
+                borderWidth = borderWidth,
+                highlightColor = highlightColor,
+                tintOverride = tintOverride
+            )
+        }
+        return
+    }
+
     if (!canRefractBackdrop) {
         Box(
             modifier = modifier.liquidGlass(

@@ -153,6 +153,11 @@ import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LocalLiquidGlassTweaks
 import com.example.ui.components.LocalQweaBackdropView
 import com.example.ui.components.LocalQweaModalBackdropView
+import com.example.ui.components.GlassEngine
+import com.example.ui.components.GlassPaneHost
+import com.example.ui.components.LocalGlassPaneAlpha
+import com.example.ui.components.LocalGlassPaneHost
+import com.example.ui.components.LocalUseGlassPanes
 import com.example.ui.components.WidgetTapRegistry
 import com.example.ui.components.LocalWallpaperDynamicPalette
 import com.example.ui.components.QweaLiquidGlassBackground
@@ -693,6 +698,17 @@ fun LauncherScreen(
         isFingerDraggingSearch ||
         unlockFlyInProgress.isRunning
 
+    val glassPaneHost = remember { GlassPaneHost(context) }
+    LaunchedEffect(Unit) { GlassEngine.load(context) }
+    val paneLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(paneLifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) glassPaneHost.resumed = true
+            else if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) glassPaneHost.resumed = false
+        }
+        paneLifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { paneLifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     val homeLocalsSnapshot = HomeBackdropLocalsSnapshot(
         iconVisualConfig = iconVisualConfig,
         wallpaperDynamicPalette = wallpaperDynamicPalette,
@@ -702,7 +718,8 @@ fun LauncherScreen(
         isSystemWallpaper = isSystemWallpaper,
         hasBackdropWallpaper = hasBackdropWallpaper,
         backdropContentVersion = backdropContentVersion,
-        isGlassBackdropMoving = isGlassBackdropMoving
+        isGlassBackdropMoving = isGlassBackdropMoving,
+        glassPaneHost = glassPaneHost
     )
 
     val homeLayerContent: @Composable () -> Unit = {
@@ -1574,6 +1591,11 @@ fun LauncherScreen(
                                             .coerceIn(0f, 1f)
                                     }
                             ) {
+                                val dockPaneAlpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f)).coerceIn(0f, 1f)
+                                CompositionLocalProvider(
+                                    LocalUseGlassPanes provides true,
+                                    LocalGlassPaneAlpha provides dockPaneAlpha
+                                ) {
                                 if (state.preferences.showDockBackground) {
                                     QweaLiquidGlassBackground(
                                         shape = RoundedCornerShape(34.dp),
@@ -1593,6 +1615,9 @@ fun LauncherScreen(
                                         key(app.packageName) {
                                             val dockItemId = "app:${app.appKey}"
                                             val isFloatingDockApp = draggedItem?.id == dockItemId || settlingDraggedItem?.id == dockItemId
+                                            CompositionLocalProvider(
+                                                LocalGlassPaneAlpha provides (if (isFloatingDockApp) 0f else dockPaneAlpha)
+                                            ) {
                                             Box(
                                                 modifier = Modifier
                                                     .onGloballyPositioned { coords ->
@@ -1623,8 +1648,10 @@ fun LauncherScreen(
                                                     onRemoveClick = { viewModel.pinOrUnpinDock(app) }
                                                 )
                                             }
+                                            }
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -1697,6 +1724,16 @@ fun LauncherScreen(
                 if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
                     homeLayerContent()
                 } else {
+                    // Strata-style glass layer: real glass panes live here, below the Home UI and above the wallpaper
+                    AndroidView(
+                        factory = { glassPaneHost.root },
+                        update = {
+                            glassPaneHost.backdrop = qweaBackdropView
+                            glassPaneHost.backdropVersion = backdropContentVersion
+                            glassPaneHost.dynamic = isGlassBackdropMoving
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
                     AndroidView(
                         factory = { ctx ->
                             val composeLayer = ComposeView(ctx).apply {
@@ -1715,7 +1752,8 @@ fun LauncherScreen(
                                         LocalIsSystemWallpaper provides locals.isSystemWallpaper,
                                         LocalHasBackdropWallpaper provides locals.hasBackdropWallpaper,
                                         LocalBackdropContentVersion provides locals.backdropContentVersion,
-                                        LocalIsGlassBackdropMoving provides locals.isGlassBackdropMoving
+                                        LocalIsGlassBackdropMoving provides locals.isGlassBackdropMoving,
+                                        LocalGlassPaneHost provides locals.glassPaneHost
                                     ) {
                                         content()
                                     }
@@ -2456,7 +2494,8 @@ private data class HomeBackdropLocalsSnapshot(
     val isSystemWallpaper: Boolean,
     val hasBackdropWallpaper: Boolean,
     val backdropContentVersion: Int,
-    val isGlassBackdropMoving: Boolean
+    val isGlassBackdropMoving: Boolean,
+    val glassPaneHost: GlassPaneHost?
 )
 
 @Composable
@@ -2687,6 +2726,12 @@ private fun StrictHomeGridPage(
         val cellHeightPx = gridHeightPx / GRID_ROWS
 
         val adaptiveIconSize = (minOf(cellWidthDp, cellHeightDp * 0.72f) - 6.dp).coerceIn(52.dp, 62.dp)
+        // Widgets line up with the icon edges: left/right with the outer icons, top with the icon tops, bottom with the icon
+        // bottoms of their last row (icon tile = icon + 5dp gap + ~14dp label, centred in its cell).
+        val tileExtraDp = 19.dp
+        val widgetInsetH = ((cellWidthDp - adaptiveIconSize) / 2).coerceAtLeast(0.dp)
+        val widgetInsetTop = ((cellHeightDp - adaptiveIconSize - tileExtraDp) / 2).coerceAtLeast(0.dp)
+        val widgetInsetBottom = widgetInsetTop + tileExtraDp
 
         placedItems.forEachIndexed { index, placed ->
             key(placed.item.id) {
@@ -2734,6 +2779,10 @@ private fun StrictHomeGridPage(
                         },
                     contentAlignment = Alignment.Center
                 ) {
+                    CompositionLocalProvider(
+                        LocalUseGlassPanes provides true,
+                        LocalGlassPaneAlpha provides (if (isFloatingElsewhere) 0f else unlockProgress.coerceIn(0f, 1f))
+                    ) {
                     when (val item = placed.item) {
                         is HomeItem.WidgetCard -> {
                             HomeWidgetCard(
@@ -2742,6 +2791,9 @@ private fun StrictHomeGridPage(
                                 state = state,
                                 isJiggleMode = state.isJiggleMode,
                                 fillCellBounds = true,
+                                edgeInsetH = widgetInsetH,
+                                edgeInsetTop = widgetInsetTop,
+                                edgeInsetBottom = widgetInsetBottom,
                                 onLaunchApp = onLaunchApp,
                                 onOpenWallpaperPicker = onOpenWallpaper,
                                 onRemoveWidget = { onRemoveWidget(item.type) },
@@ -2778,6 +2830,7 @@ private fun StrictHomeGridPage(
                                 onRemoveClick = { onUngroupFolder(item) }
                             )
                         }
+                    }
                     }
                 }
             }
