@@ -743,7 +743,7 @@ fun LauncherSettingsScreen(
                                 icon = Icons.Rounded.Home,
                                 iconTint = IosBlue,
                                 title = "Default Home App",
-                                valueText = "IslandOS",
+                                valueText = "Home",
                                 onClick = onOpenDefaultHomeSettings
                             )
                             IosSectionDivider()

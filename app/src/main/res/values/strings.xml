@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">IslandOS</string>
+    <string name="app_name">Home</string>
     <string name="search_label">Search</string>
     <string name="search_placeholder">Search apps &amp; actions</string>
     <string name="app_library_title">App Library</string>
