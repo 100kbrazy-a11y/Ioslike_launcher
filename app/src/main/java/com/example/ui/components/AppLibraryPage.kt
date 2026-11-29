@@ -198,13 +198,13 @@ fun AppLibraryPage(
         if (showField) {
             delay(40L)
             runCatching { focusRequester.requestFocus() }
-            keyboardController?.show()
+            runCatching { keyboardController?.show() }
         }
     }
     LaunchedEffect(isSearchActive) {
         if (!isSearchActive) {
             query = ""
-            keyboardController?.hide()
+            runCatching { keyboardController?.hide() }
         }
     }
 
@@ -686,10 +686,13 @@ fun AppLibraryPage(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
                         .layout { measurable, constraints ->
+                            // only extend upward when the height is a real, bounded number (never overflow Infinity)
+                            val extra = if (constraints.hasBoundedHeight && constraints.maxHeight < 1_000_000) underBarPx else 0
                             val p = measurable.measure(
-                                constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight + underBarPx)
+                                constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight + extra)
                             )
-                            layout(p.width, constraints.maxHeight) { p.place(0, -underBarPx) }
+                            val h = if (constraints.hasBoundedHeight) constraints.maxHeight else p.height
+                            layout(p.width, h) { p.place(0, -extra) }
                         }
                         .graphicsLayer {
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -703,12 +706,12 @@ fun AppLibraryPage(
                             // fully hidden behind the bar's middle, fully visible exactly where the first row rests
                             val fadeStart = 48.dp.toPx()
                             val fadeEnd = underBarDp.toPx()
-                            drawRect(
+                            if (size.height >= 2f) drawRect(
                                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                                     colorStops = arrayOf(
                                         0f to Color.Transparent,
-                                        (fadeStart / size.height).coerceIn(0f, 1f) to Color.Transparent,
-                                        (fadeEnd / size.height).coerceIn(0f, 1f) to Color.Black,
+                                        (fadeStart / size.height).coerceIn(0f, 0.98f) to Color.Transparent,
+                                        (fadeEnd / size.height).coerceIn(0.01f, 0.99f) to Color.Black,
                                         1f to Color.Black
                                     )
                                 ),

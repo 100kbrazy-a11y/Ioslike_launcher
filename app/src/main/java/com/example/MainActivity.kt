@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashCatcher()
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -44,6 +45,39 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         boostFrameRate(1500L) // launch / return-home animations
+        showLastCrashIfAny()
+    }
+
+    /** Saves the stack trace of any crash so it can be shown (and copied) the next time the launcher opens. */
+    private fun installCrashCatcher() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                java.io.File(filesDir, "last_crash.txt").writeText(
+                    "Thread: ${thread.name}\n" + android.util.Log.getStackTraceString(throwable)
+                )
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    private fun showLastCrashIfAny() {
+        val f = java.io.File(filesDir, "last_crash.txt")
+        if (!f.exists()) return
+        val text = runCatching { f.readText() }.getOrNull()
+        f.delete()
+        if (text.isNullOrBlank()) return
+        runCatching {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Home crashed last time")
+                .setMessage(text.take(3500))
+                .setPositiveButton("Copy") { _, _ ->
+                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
     }
 
     override fun onPause() {

@@ -222,12 +222,16 @@ class GlassPaneHost(private val context: Context) {
 
     /** runs right before each frame: put every pane exactly where its control is in THIS frame */
     private fun sync() {
+        runCatching { syncPanes() }
+    }
+
+    private fun syncPanes() {
         if (panes.isEmpty()) return
         root.getLocationInWindow(hostLoc)
         val hostW = root.width
         val hostH = root.height
         val bd = backdrop
-        for ((id, st) in panes) {
+        for ((id, st) in panes.entries.toList()) {
             val view = views.getOrPut(id) { createView() }
             val c = st.coords?.takeIf { it.isAttached }
             var visible = false
