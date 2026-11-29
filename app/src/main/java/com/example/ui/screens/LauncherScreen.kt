@@ -276,6 +276,12 @@ fun LauncherScreen(
         continuousPage > homePageCount.toFloat() -> (1f - (continuousPage - homePageCount.toFloat())).coerceIn(0f, 1f)
         else -> 1f
     }
+    // The search pill belongs to the Home pages: it slides along with them (and off screen) instead of fading out and in
+    val pillPageSlideFraction = when {
+        continuousPage < 1f -> 1f - continuousPage
+        continuousPage > homePageCount.toFloat() -> -(continuousPage - homePageCount.toFloat())
+        else -> 0f
+    }
     val customizeChromeFactor by animateFloatAsState(
         targetValue = if (state.isCustomizePanelOpen) 0f else 1f,
         animationSpec = tween(durationMillis = 180),
@@ -2386,7 +2392,7 @@ fun LauncherScreen(
 
             // Single Unified Morphing Search Pill (expands & moves from exact Home Pill spot above Dock to Search Bar and back)
             val showRestingPillOrDots = state.preferences.showHomeSearchPill || showPageDots
-            if ((homeChromeVisibility > 0.005f && showRestingPillOrDots) || activeSearchProgress > 0.005f || state.isSpotlightOpen) {
+            if ((customizeChromeFactor > 0.005f && showRestingPillOrDots && kotlin.math.abs(pillPageSlideFraction) < 1f) || activeSearchProgress > 0.005f || state.isSpotlightOpen) {
                 val searchPillZ = when {
                     activeSearchProgress > 0.005f || state.isSpotlightOpen -> 6f
                     rawPageChromeVisibility < 0.999f -> 0f
@@ -2398,7 +2404,8 @@ fun LauncherScreen(
                         homePillRect = homeSearchPillRect,
                         morphProgress = activeSearchProgress,
                         unlockFlyInProgress = unlockFlyInProgress.value,
-                        homeChromeVisibility = homeChromeVisibility,
+                        homeChromeVisibility = customizeChromeFactor,
+                        pageSlideFraction = pillPageSlideFraction,
                         showPageDots = showPageDots,
                         homePageCount = homePageCount,
                         activeHomePageIndex = (pagerState.currentPage - 1).coerceIn(0, (homePageCount - 1).coerceAtLeast(0)),

@@ -638,6 +638,8 @@ fun UnifiedMorphingSearchPill(
     morphProgress: Float,
     unlockFlyInProgress: Float,
     homeChromeVisibility: Float = 1f,
+    /** how far the pager has moved off the Home pages, in page widths (+ = Today side, - = App Library side): the pill slides with them */
+    pageSlideFraction: Float = 0f,
     showPageDots: Boolean,
     homePageCount: Int,
     activeHomePageIndex: Int,
@@ -694,7 +696,7 @@ fun UnifiedMorphingSearchPill(
         val defaultPillHeightPx = with(density) { 30.dp.toPx() }
         val startWidthPx = homePillRect?.width?.takeIf { it > 1f } ?: defaultPillWidthPx
         val startHeightPx = homePillRect?.height?.takeIf { it > 1f } ?: defaultPillHeightPx
-        val startLeftPx = homePillRect?.left ?: ((rootWidthPx - startWidthPx) / 2f)
+        val startLeftPx = (homePillRect?.left ?: ((rootWidthPx - startWidthPx) / 2f)) + pageSlideFraction * rootWidthPx * (1f - p)
         val baseStartTopPx = homePillRect?.top
             ?: (rootHeightPx - navBottomPx - with(density) { 142.dp.toPx() })
         val unlockOffsetY = (1f - unlockFlyInProgress.coerceIn(0f, 1f)) * with(density) { 64.dp.toPx() } * (1f - p)
