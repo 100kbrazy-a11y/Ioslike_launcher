@@ -1574,9 +1574,10 @@ fun LauncherScreen(
                             snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 2600f), snapPositionalThreshold = 0.2f
                         )
                         val adaptiveFling = remember(flingGentle, flingMedium, flingQuick, flingFast, density) {
-                            object : androidx.compose.foundation.gestures.FlingBehavior {
+                            object : androidx.compose.foundation.gestures.TargetedFlingBehavior {
                                 override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
-                                    initialVelocity: Float
+                                    initialVelocity: Float,
+                                    onRemainingDistanceUpdated: (Float) -> Unit
                                 ): Float {
                                     val dpPerSec = kotlin.math.abs(initialVelocity) / density.density
                                     val chosen = when {
@@ -1585,7 +1586,7 @@ fun LauncherScreen(
                                         dpPerSec < 2600f -> flingQuick
                                         else -> flingFast
                                     }
-                                    return with(chosen) { performFling(initialVelocity) }
+                                    return with(chosen) { performFling(initialVelocity, onRemainingDistanceUpdated) }
                                 }
                             }
                         }
