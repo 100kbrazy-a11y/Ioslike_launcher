@@ -121,10 +121,10 @@ fun AppShortcutTile(
         label = "icon_press_scale"
     )
 
-    val jiggleAngle = if (isJiggleMode) {
+    val jiggleAngleState: androidx.compose.runtime.State<Float>? = if (isJiggleMode) {
         val infiniteTransition = rememberInfiniteTransition(label = "jiggle")
         val phase = ((index % 4) * 1.4f) - 2.1f
-        val angle by infiniteTransition.animateFloat(
+        val angle = infiniteTransition.animateFloat(
             initialValue = -1.65f + phase * 0.1f,
             targetValue = 1.65f - phase * 0.1f,
             animationSpec = infiniteRepeatable(
@@ -134,7 +134,7 @@ fun AppShortcutTile(
             label = "jiggle_rot"
         )
         angle
-    } else 0f
+    } else null
 
     val clickModifier = if (enableBuiltinLongClick) {
         Modifier.combinedClickable(
@@ -153,7 +153,7 @@ fun AppShortcutTile(
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
-                rotationZ = jiggleAngle
+                rotationZ = jiggleAngleState?.value ?: 0f
             }
             .then(clickModifier)
             .padding(vertical = 2.dp),
@@ -186,7 +186,7 @@ fun AppShortcutTile(
                 size = effectiveIconSize,
                 cornerRadius = (effectiveIconSize.value * 0.255f).dp,
                 isHighlighted = isDropTarget,
-                wiggleAngleDeg = jiggleAngle,
+                wiggleAngleDeg = 0f,
                 contentScale = pressScale
             )
 
@@ -298,10 +298,10 @@ fun FolderTile(
         animationSpec = spring(dampingRatio = 0.65f),
         label = "folder_drop_scale"
     )
-    val jiggleAngle = if (isJiggleMode) {
+    val jiggleAngleState: androidx.compose.runtime.State<Float>? = if (isJiggleMode) {
         val infiniteTransition = rememberInfiniteTransition(label = "folder_jiggle")
         val phase = ((index % 3) * 1.2f) - 1.2f
-        val angle by infiniteTransition.animateFloat(
+        val angle = infiniteTransition.animateFloat(
             initialValue = -1.4f + phase * 0.1f,
             targetValue = 1.4f - phase * 0.1f,
             animationSpec = infiniteRepeatable(
@@ -311,7 +311,7 @@ fun FolderTile(
             label = "folder_jiggle_rot"
         )
         angle
-    } else 0f
+    } else null
 
     val cornerScale = visualConfig.iconCornerScale.coerceIn(0.45f, 1.55f)
     val corner = (effectiveIconSize.value * 0.26f * cornerScale)
@@ -333,7 +333,7 @@ fun FolderTile(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                rotationZ = jiggleAngle
+                rotationZ = jiggleAngleState?.value ?: 0f
             }
             .then(clickMod)
             .padding(vertical = 2.dp),
@@ -350,7 +350,7 @@ fun FolderTile(
                     highContrast = false,
                     borderWidth = if (isDropTarget) 1.8.dp else 0.9.dp,
                     highlightColor = if (isDropTarget) IslandCyan else null,
-                    wiggleAngleDeg = jiggleAngle,
+                    wiggleAngleDeg = 0f,
                     contentScale = scale
                 )
                 Box(

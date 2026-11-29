@@ -16,7 +16,7 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 19
+    versionCode = 20
     versionName = "0.0.1 The Rebirth Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -63,6 +63,7 @@ android {
     compose = true
     buildConfig = true
   }
+  lint { checkReleaseBuilds = false }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false

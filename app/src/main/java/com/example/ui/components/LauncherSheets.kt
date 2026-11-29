@@ -87,6 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -136,8 +137,133 @@ import com.example.ui.theme.IslandSurfaceElevated
 import com.example.ui.theme.ScrimBackdrop
 import com.example.viewmodel.LauncherUiState
 
+/**
+ * Folders opened from the App Library (the right-most page) use the full-screen iOS look: dimmed blurred wallpaper,
+ * a big title top-left and the apps straight on the background in a 4-column grid. Home screen folders keep the glass card.
+ */
 @Composable
 fun FolderOverlayModal(
+    folder: HomeItem.AppFolder,
+    originRect: Rect?,
+    animProgress: Float,
+    isJiggleMode: Boolean,
+    isReadOnly: Boolean = false,
+    isEditingTitleInline: Boolean = false,
+    fallbackTitle: String = folder.title,
+    onDismiss: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onRemoveAppFromGroup: (InstalledApp) -> Unit,
+    onLongClickApp: ((InstalledApp) -> Unit)? = null,
+    onRequestRename: () -> Unit,
+    onCommitInlineTitle: (String, Boolean) -> Unit = { _, _ -> },
+    onUngroup: () -> Unit,
+    onReorderAppInFolder: (String, Int) -> Unit = { _, _ -> },
+    onDragPickupHaptic: () -> Unit = {},
+    onDragDropHaptic: () -> Unit = {},
+    onDragOutStart: (InstalledApp, Offset, Offset) -> Unit = { _, _, _ -> },
+    onDragOutMove: (Offset) -> Unit = {},
+    onDragOutDrop: (InstalledApp, Offset, Offset, Offset) -> Unit = { _, _, _, _ -> },
+    onDragOutCancel: () -> Unit = {}
+) {
+    if (isReadOnly) {
+        LibraryFolderFullScreen(
+            folder = folder,
+            animProgress = animProgress,
+            onDismiss = onDismiss,
+            onLaunchApp = onLaunchApp,
+            onLongClickApp = onLongClickApp
+        )
+    } else {
+        FolderCardOverlayModal(
+            folder, originRect, animProgress, isJiggleMode, isReadOnly, isEditingTitleInline, fallbackTitle,
+            onDismiss, onLaunchApp, onRemoveAppFromGroup, onLongClickApp, onRequestRename, onCommitInlineTitle,
+            onUngroup, onReorderAppInFolder, onDragPickupHaptic, onDragDropHaptic, onDragOutStart, onDragOutMove,
+            onDragOutDrop, onDragOutCancel
+        )
+    }
+}
+
+@Composable
+private fun LibraryFolderFullScreen(
+    folder: HomeItem.AppFolder,
+    animProgress: Float,
+    onDismiss: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: ((InstalledApp) -> Unit)?
+) {
+    val apps = remember(folder.apps) { folder.apps.distinctBy { it.appKey } }
+    BoxWithConstraints(
+        modifier = Modifier
+            .testTag("folder_overlay_modal")
+            .fillMaxSize()
+            .drawBehind {
+                val a = animProgress.coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF070816).copy(alpha = 0.72f * a),
+                            Color(0xFF0B0A18).copy(alpha = 0.58f * a)
+                        )
+                    )
+                )
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        val titleTop = (maxHeight * 0.17f).coerceAtLeast(96.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = animProgress.coerceIn(0f, 1f)
+                    val sc = 0.94f + 0.06f * animProgress.coerceIn(0f, 1f)
+                    scaleX = sc
+                    scaleY = sc
+                }
+                .statusBarsPadding()
+        ) {
+            Spacer(modifier = Modifier.height(titleTop))
+            Text(
+                text = folder.title,
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 32.dp, end = 24.dp, bottom = 26.dp)
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier
+                    .testTag("folder_apps_grid")
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 64.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(apps, key = { it.appKey }) { app ->
+                    AppShortcutTile(
+                        app = app,
+                        index = 0,
+                        isJiggleMode = false,
+                        iconSize = 62.dp,
+                        onClick = { onLaunchApp(app) },
+                        onLongClick = { onLongClickApp?.invoke(app) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderCardOverlayModal(
     folder: HomeItem.AppFolder,
     originRect: Rect?,
     animProgress: Float,

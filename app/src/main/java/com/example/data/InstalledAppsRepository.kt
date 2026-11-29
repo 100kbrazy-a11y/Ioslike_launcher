@@ -167,10 +167,7 @@ class InstalledAppsRepository(private val context: Context) {
                 }.awaitAll().filterNotNull().toMutableList()
             }
             if (result.isNotEmpty()) {
-                if (result.none { it.packageName == com.example.model.LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE }) {
-                    result.add(createLauncherSettingsApp(iconPackMode, customIconPackPackage))
-                    result.sortBy { it.label.lowercase() }
-                }
+                result.removeAll { it.packageName == com.example.model.LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE }
                 memoryCachedApps = result
                 memoryCachedPackMode = iconPackMode
                 memoryCachedCustomPackPkg = customIconPackPackage
@@ -282,10 +279,7 @@ class InstalledAppsRepository(private val context: Context) {
             .sortedBy { it.label.lowercase() }
             .toMutableList()
 
-        if (loaded.none { it.packageName == com.example.model.LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE }) {
-            loaded.add(createLauncherSettingsApp(iconPackMode, customIconPackPackage))
-            loaded.sortBy { it.label.lowercase() }
-        }
+        loaded.removeAll { it.packageName == com.example.model.LauncherInternalApps.LAUNCHER_SETTINGS_PACKAGE }
 
         memoryCachedApps = loaded
         memoryCachedPackMode = iconPackMode

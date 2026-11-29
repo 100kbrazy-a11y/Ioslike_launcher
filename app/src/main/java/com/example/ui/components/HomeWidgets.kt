@@ -583,9 +583,9 @@ fun HomeWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(24.dp)
-    val jiggleAngle = if (isJiggleMode) {
+    val jiggleAngleState: androidx.compose.runtime.State<Float>? = if (isJiggleMode) {
         val infiniteTransition = rememberInfiniteTransition(label = "widget_jiggle_${type.name}")
-        val angle by infiniteTransition.animateFloat(
+        val angle = infiniteTransition.animateFloat(
             initialValue = -0.9f,
             targetValue = 0.9f,
             animationSpec = infiniteRepeatable(
@@ -595,12 +595,12 @@ fun HomeWidgetCard(
             label = "widget_jiggle_rot"
         )
         angle
-    } else 0f
+    } else null
 
     Box(
         modifier = modifier
             .testTag("widget_${type.name}")
-            .graphicsLayer { rotationZ = jiggleAngle }
+            .graphicsLayer { rotationZ = jiggleAngleState?.value ?: 0f }
             .then(
                 if (fillCellBounds) {
                     Modifier.fillMaxSize()
@@ -619,7 +619,7 @@ fun HomeWidgetCard(
             QweaLiquidGlassBackground(
                 shape = shape,
                 highContrast = false,
-                wiggleAngleDeg = jiggleAngle
+                wiggleAngleDeg = 0f
             )
             Box(
                 modifier = Modifier

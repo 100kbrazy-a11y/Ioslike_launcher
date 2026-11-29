@@ -37,11 +37,16 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
           touch .env
 
-      - name: Compile
-        run: gradle --no-daemon assembleDebug --stacktrace
+      # Release build (not debuggable, optimised) signed with the stable key in ci/, so every build has the same signature
+      - name: Compile (release)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/ci/launcher-release.jks
+          STORE_PASSWORD: launcher123
+          KEY_PASSWORD: launcher123
+        run: gradle --no-daemon assembleRelease --stacktrace
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/debug/*.apk IslandOS-0.0.1-The-Rebirth-Update.apk
+        run: cp app/build/outputs/apk/release/*.apk IslandOS-0.0.1-The-Rebirth-Update.apk
 
       - uses: actions/upload-artifact@v4
         with:

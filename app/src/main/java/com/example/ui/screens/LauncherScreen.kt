@@ -59,6 +59,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -720,7 +724,7 @@ fun LauncherScreen(
                 )
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f)
@@ -732,6 +736,7 @@ fun LauncherScreen(
                     enter = fadeIn(tween(180)) + slideInVertically { -it / 2 },
                     exit = fadeOut(tween(140)) + slideOutVertically { -it / 2 },
                     modifier = Modifier
+                        .align(Alignment.TopCenter)
                         .zIndex(3f)
                         .onGloballyPositioned { coords ->
                             jiggleTopBarBottomInRoot = coords.boundsInRoot().bottom
@@ -741,14 +746,14 @@ fun LauncherScreen(
                         onEditClick = {
                             viewModel.setHomeMenuOpen(!latestState.isHomeMenuOpen)
                         },
+                        onSettingsClick = { viewModel.setLauncherSettingsScreenOpen(true) },
                         onDoneClick = { viewModel.setJiggleMode(false) }
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .onGloballyPositioned { coords ->
                             val r = coords.boundsInRoot()
                             homeLayerTopLeftInRoot = r.topLeft
@@ -2434,17 +2439,21 @@ private data class HomeBackdropLocalsSnapshot(
 @Composable
 private fun JiggleTopActionBar(
     onEditClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onDoneClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .testTag("jiggle_action_bar")
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 2.dp),
+            .padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        JiggleGlassCapsuleButton(label = "Edit", onClick = onEditClick)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            JiggleGlassCapsuleButton(label = "Edit", onClick = onEditClick)
+            JiggleGlassCapsuleButton(label = "Settings", icon = Icons.Rounded.Settings, onClick = onSettingsClick)
+        }
         JiggleGlassCapsuleButton(label = "Done", onClick = onDoneClick)
     }
 }
@@ -2452,12 +2461,13 @@ private fun JiggleTopActionBar(
 @Composable
 private fun JiggleGlassCapsuleButton(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .testTag("jiggle_${label.lowercase()}_button")
-            .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = if (icon != null) 48.dp else 76.dp, minHeight = 44.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -2465,7 +2475,7 @@ private fun JiggleGlassCapsuleButton(
         Box(
             modifier = Modifier
                 .height(36.dp)
-                .widthIn(min = 76.dp)
+                .widthIn(min = if (icon != null) 36.dp else 76.dp)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -2473,15 +2483,24 @@ private fun JiggleGlassCapsuleButton(
                 shape = CircleShape,
                 highContrast = false
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+            }
         }
     }
 }
