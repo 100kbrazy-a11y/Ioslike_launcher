@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -189,12 +192,17 @@ fun AppLibraryPage(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(isSearchActive) {
-        if (isSearchActive) {
-            delay(70L)
+    // The text field itself only appears once the pull has finished; until then the "App Library" label glides left and dims.
+    val showField = isSearchActive && (pullProgress < 0f || pullProgress >= 0.97f)
+    LaunchedEffect(showField) {
+        if (showField) {
+            delay(40L)
             runCatching { focusRequester.requestFocus() }
             keyboardController?.show()
-        } else {
+        }
+    }
+    LaunchedEffect(isSearchActive) {
+        if (!isSearchActive) {
             query = ""
             keyboardController?.hide()
         }
@@ -253,6 +261,7 @@ fun AppLibraryPage(
         // Top App Library Search Bar Pill + Cancel Button (iOS App Library style)
         Row(
             modifier = Modifier
+                .zIndex(1f)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -278,9 +287,12 @@ fun AppLibraryPage(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
-                    contentAlignment = if (isSearchActive) Alignment.CenterStart else Alignment.Center
+                    contentAlignment = if (showField) Alignment.CenterStart
+                    else androidx.compose.ui.BiasAlignment(horizontalBias = -reveal, verticalBias = 0f)
                 ) {
-                if (!isSearchActive) {
+                if (!showField) {
+                    // 0.85 (resting, centred) -> 0.56 (the search placeholder colour) while sliding to the left edge
+                    val labelAlpha = 0.85f - 0.29f * reveal
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -297,7 +309,7 @@ fun AppLibraryPage(
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Normal
                             ),
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = labelAlpha)
                         )
                     }
                 } else {
@@ -666,32 +678,77 @@ fun AppLibraryPage(
             }
 
             CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                val underBarDp = 68.dp // spacer + search bar + spacer: the grid extends up behind them
+                val underBarPx = with(pullDensity) { underBarDp.roundToPx() }
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
+                        .layout { measurable, constraints ->
+                            val p = measurable.measure(
+                                constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight + underBarPx)
+                            )
+                            layout(p.width, constraints.maxHeight) { p.place(0, -underBarPx) }
+                        }
                         .graphicsLayer {
+                            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                             // everything under the search bar is pulled down and fades away as the search list comes in
                             translationY = reveal * with(pullDensity) { 96.dp.toPx() }
                             alpha = (1f - reveal * 1.15f).coerceIn(0f, 1f)
                         }
+                        .drawWithContent {
+                            drawContent()
+                            // content slides behind the bar and fades out instead of being cut off by a hard edge
+                            val fadeStart = underBarPx * 0.55f
+                            val fadeEnd = underBarPx + 34.dp.toPx()
+                            drawRect(
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.Transparent,
+                                        (fadeStart / size.height).coerceIn(0f, 1f) to Color.Transparent,
+                                        (fadeEnd / size.height).coerceIn(0f, 1f) to Color.Black,
+                                        1f to Color.Black
+                                    )
+                                ),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                        }
                         .testTag("app_library_folders_grid")
                         .widthIn(max = 560.dp)
                         .fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = navBottom + 28.dp),
+                    contentPadding = PaddingValues(top = underBarDp, bottom = navBottom + 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(podGroups, key = { it.id }) { pod ->
-                        CategoryPodCard(
-                            title = pod.title,
-                            apps = pod.apps,
-                            onLaunchApp = onLaunchApp,
-                            onOpenFolder = {
-                                onOpenCategoryFolder(pod.title, pod.apps, podBoundsMap[pod.id])
-                            },
-                            onBoundsChanged = { rect -> podBoundsMap[pod.id] = rect }
-                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                // blur ramps up as a card's top edge climbs behind the search bar
+                                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                                    val y = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == pod.id }?.offset?.y
+                                    if (y != null) {
+                                        val zone = underBarPx + 70.dp.toPx()
+                                        val t = ((zone - y) / zone).coerceIn(0f, 1f)
+                                        if (t > 0.01f) {
+                                            val r = t * 14.dp.toPx()
+                                            renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                                r, r, androidx.compose.ui.graphics.TileMode.Decal
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            CategoryPodCard(
+                                title = pod.title,
+                                apps = pod.apps,
+                                onLaunchApp = onLaunchApp,
+                                onOpenFolder = {
+                                    onOpenCategoryFolder(pod.title, pod.apps, podBoundsMap[pod.id])
+                                },
+                                onBoundsChanged = { rect -> podBoundsMap[pod.id] = rect }
+                            )
+                        }
                     }
                 }
             }

@@ -104,6 +104,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -2773,12 +2774,23 @@ private fun StrictHomeGridPage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = navBottom + 150.dp
-            )
+            // Square grid cells on every screen: the same pitch across and down (like iOS), so a 2x2 widget is a true square
+            // and icon spacing is even. Spare height is shared above and below the grid instead of stretching the rows.
+            .layout { measurable, constraints ->
+                val side = 16.dp.roundToPx()
+                val topBase = 8.dp.roundToPx()
+                val bottomPad = (navBottom + 150.dp).roundToPx()
+                val availW = (constraints.maxWidth - side * 2).coerceAtLeast(0)
+                val availH = (constraints.maxHeight - topBase - bottomPad).coerceAtLeast(0)
+                val cell = availW / GRID_COLUMNS
+                val gridW = cell * GRID_COLUMNS
+                val gridH = minOf(availH, cell * GRID_ROWS)
+                val spare = availH - gridH
+                val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(gridW, gridH))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(side + (availW - gridW) / 2, topBase + (spare * 0.3f).toInt())
+                }
+            }
             .onGloballyPositioned { coords ->
                 onUpdateGridBounds(coords.boundsInRoot())
             }

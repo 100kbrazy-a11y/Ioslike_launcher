@@ -37,6 +37,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        requestHighRefreshRate()
+    }
+
+    /**
+     * Compose animations already follow the display's vsync, so they only look "locked" when the system keeps the launcher at a
+     * low rate. Ask for the display's fastest mode (at the current resolution) and, on newer Android, the HIGH frame-rate
+     * category, so scrolling, page slides and the glass run at the panel's real refresh rate.
+     */
+    private fun requestHighRefreshRate() {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val display = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            if (display != null) {
+                val current = display.mode
+                val best = display.supportedModes
+                    .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+                    .maxByOrNull { it.refreshRate }
+                if (best != null && best.modeId != current.modeId || (best != null && window.attributes.preferredDisplayModeId != best.modeId)) {
+                    window.attributes = window.attributes.also { it.preferredDisplayModeId = best!!.modeId }
+                }
+                if (best != null) {
+                    window.attributes = window.attributes.also { it.preferredRefreshRate = best.refreshRate }
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            runCatching {
+                window.decorView.requestedFrameRate = android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
