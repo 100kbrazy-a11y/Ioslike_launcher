@@ -627,6 +627,20 @@ fun LauncherScreen(
     var qweaModalBackdropMirror by remember { mutableStateOf<QweaModalBackdropMirrorView?>(null) }
     var hasBackdropWallpaper by remember { mutableStateOf(false) }
     var backdropContentVersion by remember { mutableIntStateOf(0) }
+    // The keyboard (App Library search) resizes the window; once it, or the pull-down search, has finished moving, make every
+    // glass surface redraw from the settled wallpaper so nothing is left showing a stale, cut-off capture until you touch it.
+    var glassRefreshTick by remember { mutableIntStateOf(0) }
+    val imeBottomForGlass = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(imeBottomForGlass, isAppLibrarySearchActive) {
+        delay(80L)
+        glassRefreshTick++
+        delay(420L)
+        glassRefreshTick++
+    }
+    LaunchedEffect(appLibraryPull.isRunning) {
+        if (!appLibraryPull.isRunning) glassRefreshTick++
+    }
+    val effectiveBackdropVersion = backdropContentVersion + glassRefreshTick * 7919
 
     val isSheetBackdropNeeded = !isSystemWallpaper && (
         state.isWallpaperSheetOpen ||
@@ -741,6 +755,8 @@ fun LauncherScreen(
         draggedItem != null ||
         settlingDraggedItem != null ||
         folderAnimProgress.isRunning ||
+        appLibraryPull.isRunning ||
+        (appLibraryPull.value > 0.001f && appLibraryPull.value < 0.999f) ||
         isFingerDraggingSearch ||
         unlockFlyInProgress.isRunning
 
@@ -764,7 +780,7 @@ fun LauncherScreen(
         qweaBackdropView = qweaBackdropView,
         isSystemWallpaper = isSystemWallpaper,
         hasBackdropWallpaper = hasBackdropWallpaper,
-        backdropContentVersion = backdropContentVersion,
+        backdropContentVersion = effectiveBackdropVersion,
         isGlassBackdropMoving = isGlassBackdropMoving,
         glassPaneHost = glassPaneHost
     )
@@ -1752,7 +1768,7 @@ fun LauncherScreen(
         LocalQweaModalBackdropView provides (qweaModalBackdropMirror ?: qweaHomeContentView),
         LocalIsSystemWallpaper provides isSystemWallpaper,
         LocalHasBackdropWallpaper provides hasBackdropWallpaper,
-        LocalBackdropContentVersion provides backdropContentVersion,
+        LocalBackdropContentVersion provides effectiveBackdropVersion,
         LocalIsGlassBackdropMoving provides isGlassBackdropMoving
     ) {
         Box(
@@ -1804,7 +1820,7 @@ fun LauncherScreen(
                         factory = { glassPaneHost.root },
                         update = {
                             glassPaneHost.backdrop = qweaBackdropView
-                            glassPaneHost.backdropVersion = backdropContentVersion
+                            glassPaneHost.backdropVersion = effectiveBackdropVersion
                             glassPaneHost.dynamic = isGlassBackdropMoving
                         },
                         modifier = Modifier.fillMaxSize()
