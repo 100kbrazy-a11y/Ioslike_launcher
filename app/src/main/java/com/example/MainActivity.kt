@@ -37,36 +37,66 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val frameHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var boosted = false
+    private val settleToAdaptive = Runnable { applyFrameRate(high = false) }
+
     override fun onResume() {
         super.onResume()
-        requestHighRefreshRate()
+        boostFrameRate(1500L) // launch / return-home animations
+    }
+
+    override fun onPause() {
+        frameHandler.removeCallbacks(settleToAdaptive)
+        applyFrameRate(high = false)
+        super.onPause()
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        if (ev != null) {
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> boostFrameRate(1200L)
+                // keep the fast rate while a fling / spring / page settle plays out after the finger lifts
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> boostFrameRate(1000L)
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     /**
-     * Compose animations already follow the display's vsync, so they only look "locked" when the system keeps the launcher at a
-     * low rate. Ask for the display's fastest mode (at the current resolution) and, on newer Android, the HIGH frame-rate
-     * category, so scrolling, page slides and the glass run at the panel's real refresh rate.
+     * Adaptive refresh rate: the launcher asks for the display's fastest rate only while something is moving (touch, a scroll or
+     * page settle, a launch animation) and then lets go of the request, so a variable-refresh panel can drop back down when the
+     * screen is static instead of sitting at 120 Hz all the time.
      */
-    private fun requestHighRefreshRate() {
+    private fun boostFrameRate(holdMs: Long) {
+        frameHandler.removeCallbacks(settleToAdaptive)
+        if (!boosted) applyFrameRate(high = true)
+        frameHandler.postDelayed(settleToAdaptive, holdMs)
+    }
+
+    private fun applyFrameRate(high: Boolean) {
+        boosted = high
         runCatching {
             @Suppress("DEPRECATION")
             val display = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
-            if (display != null) {
-                val current = display.mode
-                val best = display.supportedModes
-                    .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-                    .maxByOrNull { it.refreshRate }
-                if (best != null && best.modeId != current.modeId || (best != null && window.attributes.preferredDisplayModeId != best.modeId)) {
-                    window.attributes = window.attributes.also { it.preferredDisplayModeId = best!!.modeId }
-                }
-                if (best != null) {
-                    window.attributes = window.attributes.also { it.preferredRefreshRate = best.refreshRate }
-                }
-            }
+            val lp = window.attributes
+            // never pin one display mode: 0 leaves the choice to the system so it can use every rate the panel offers
+            lp.preferredDisplayModeId = 0
+            lp.preferredRefreshRate = if (high && display != null) {
+                val cur = display.mode
+                display.supportedModes
+                    .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                    .maxOfOrNull { it.refreshRate } ?: 0f
+            } else 0f
+            window.attributes = lp
         }
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             runCatching {
-                window.decorView.requestedFrameRate = android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                window.decorView.requestedFrameRate = if (high) {
+                    android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                } else {
+                    android.view.View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+                }
             }
         }
     }
