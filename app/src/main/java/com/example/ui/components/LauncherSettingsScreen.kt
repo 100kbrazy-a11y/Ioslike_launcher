@@ -301,6 +301,19 @@ fun LauncherSettingsScreen(
                             IosSectionDivider()
                         }
 
+                        if (matches("liquid glass", "blur", "glass", "frosted")) {
+                            val ctxLiquid = androidx.compose.ui.platform.LocalContext.current
+                            IosSwitchRow(
+                                icon = Icons.Rounded.Widgets,
+                                iconTint = IosTeal,
+                                title = "Liquid glass",
+                                subtitle = "Off gives plain blur glass with no lens effect.",
+                                checked = GlassEngine.liquid,
+                                onCheckedChange = { GlassEngine.setLiquid(ctxLiquid, it) }
+                            )
+                            IosSectionDivider()
+                        }
+
                         if (matches("glass engine", "strata", "panes", "liquid", "glass")) {
                             val ctxEngine = androidx.compose.ui.platform.LocalContext.current
                             IosSwitchRow(

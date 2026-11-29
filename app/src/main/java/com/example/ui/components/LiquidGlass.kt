@@ -993,26 +993,35 @@ fun QweaLiquidGlassSurfaceInternal(
     val dispersionFactor = glassTweaks.dispersionScale.coerceIn(0f, 1f)
     val refractionFactor = glassTweaks.refractionScale.coerceIn(0f, 1f)
 
+    val liquidOn = GlassEngine.liquid
     // QWEA0 LiquidGlassView computes blurRadius = (4 + blurAmount * 32) * material.blurScale
-    val blurAmountVal = if (highContrast) {
+    val blurAmountVal = if (!liquidOn) {
+        (0.34f + blurFactor * 0.36f).coerceIn(0.34f, 0.70f)
+    } else if (highContrast) {
         (0.22f + blurFactor * 0.54f).coerceIn(0.20f, 0.78f)
     } else {
         (0.04f + blurFactor * 0.24f).coerceIn(0.04f, 0.30f)
     }
     val refractionPx = with(density) {
-        val base = if (highContrast) 18f + blurFactor * 14f else 26f + blurFactor * 18f
-        (base + refractionFactor * if (highContrast) 28f else 48f).dp.toPx()
+        if (!liquidOn) {
+            1.5.dp.toPx()
+        } else {
+            val base = if (highContrast) 18f + blurFactor * 14f else 26f + blurFactor * 18f
+            (base + refractionFactor * if (highContrast) 28f else 48f).dp.toPx()
+        }
     }
     val bevelPx = with(density) {
-        (10f + blurFactor * 5f + refractionFactor * 14f).dp.toPx()
+        if (!liquidOn) 3.dp.toPx() else (10f + blurFactor * 5f + refractionFactor * 14f).dp.toPx()
     }
     val edgeSoftnessPx = with(density) { 1.6.dp.toPx() }
-    val dispersionStrengthVal = if (highContrast) {
+    val dispersionStrengthVal = if (!liquidOn) {
+        0f
+    } else if (highContrast) {
         0.02f + dispersionFactor * 0.30f
     } else {
         0.03f + dispersionFactor * 0.42f
     }
-    val saturationVal = if (highContrast) 130f else 144f
+    val saturationVal = if (!liquidOn) 125f else if (highContrast) 130f else 144f
 
     val resolvedTint = tintOverride ?: if (highContrast) {
         palette.ambientSurfaceTint.copy(alpha = (0.20f + blurFactor * 0.18f).coerceIn(0.14f, 0.42f))

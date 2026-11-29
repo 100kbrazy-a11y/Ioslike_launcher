@@ -52,8 +52,18 @@ object GlassEngine {
     /** true = the pane engine above; false = the classic per-card glass (kept as a safety switch in Settings). */
     var panes by mutableStateOf(true)
 
+    /** true = liquid glass (refraction, bevel, dispersion); false = plain blur glass: same surfaces, no lens effect */
+    var liquid by mutableStateOf(true)
+
     fun load(context: Context) {
-        panes = context.getSharedPreferences("glass_prefs", Context.MODE_PRIVATE).getBoolean("pane_engine", true)
+        val p = context.getSharedPreferences("glass_prefs", Context.MODE_PRIVATE)
+        panes = p.getBoolean("pane_engine", true)
+        liquid = p.getBoolean("liquid_glass", true)
+    }
+
+    fun setLiquid(context: Context, value: Boolean) {
+        liquid = value
+        context.getSharedPreferences("glass_prefs", Context.MODE_PRIVATE).edit().putBoolean("liquid_glass", value).apply()
     }
 
     fun set(context: Context, value: Boolean) {
@@ -324,6 +334,7 @@ fun BoxScope.QweaGlassPane(
     val tweaks = LocalLiquidGlassTweaks.current
     val density = LocalDensity.current
     val alphaMul = LocalGlassPaneAlpha.current
+    val liquid = GlassEngine.liquid
     val id = remember(host) { host.newId() }
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
 
@@ -343,12 +354,12 @@ fun BoxScope.QweaGlassPane(
     val tint = tintOverride ?: Color.White.copy(alpha = 0.08f)
     val spec = GlassPaneSpec(
         material = GlassMaterial.CLEAR,
-        blurAmount = (0.04f + blurFactor * 0.24f).coerceIn(0.04f, 0.30f),
-        refractionPx = with(density) { (26f + blurFactor * 18f + refractionFactor * 48f).dp.toPx() },
-        bevelPx = with(density) { (10f + blurFactor * 5f + refractionFactor * 14f).dp.toPx() },
+        blurAmount = if (liquid) (0.04f + blurFactor * 0.24f).coerceIn(0.04f, 0.30f) else (0.34f + blurFactor * 0.36f).coerceIn(0.34f, 0.70f),
+        refractionPx = with(density) { if (liquid) (26f + blurFactor * 18f + refractionFactor * 48f).dp.toPx() else 1.5.dp.toPx() },
+        bevelPx = with(density) { if (liquid) (10f + blurFactor * 5f + refractionFactor * 14f).dp.toPx() else 3.dp.toPx() },
         edgeSoftnessPx = with(density) { 1.6.dp.toPx() },
-        dispersion = 0.03f + dispersionFactor * 0.42f,
-        saturation = 144f,
+        dispersion = if (liquid) 0.03f + dispersionFactor * 0.42f else 0f,
+        saturation = if (liquid) 144f else 125f,
         cornerPx = cornerPx,
         tintArgb = tint.toArgb(),
         tintAlpha = tint.alpha
