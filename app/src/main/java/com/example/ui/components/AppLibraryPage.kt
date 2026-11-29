@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -171,8 +173,12 @@ fun AppLibraryPage(
     onOpenCategoryFolder: (title: String, apps: List<InstalledApp>, originRect: Rect?) -> Unit,
     onAtTopChanged: (Boolean) -> Unit = {},
     onScrollStateChanged: (Boolean) -> Unit = {},
+    /** 0..1 while the user pulls down to search (and while it settles); negative = not driven, follow [isSearchActive]. */
+    pullProgress: Float = -1f,
     modifier: Modifier = Modifier
 ) {
+    val reveal = if (pullProgress < 0f) (if (isSearchActive) 1f else 0f) else pullProgress.coerceIn(0f, 1f)
+    val pullDensity = androidx.compose.ui.platform.LocalDensity.current
     var query by remember { mutableStateOf("") }
     val gridState = rememberLazyGridState()
     val azListState = rememberLazyListState()
@@ -249,7 +255,7 @@ fun AppLibraryPage(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.Start
         ) {
             Box(
                 modifier = Modifier
@@ -372,22 +378,25 @@ fun AppLibraryPage(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isSearchActive,
-                enter = fadeIn(),
-                exit = fadeOut()
+            // The bar eases down to its search width while Cancel grows and fades in beside it, driven by the pull.
+            Box(
+                modifier = Modifier
+                    .width((78.dp * reveal))
+                    .graphicsLayer { alpha = reveal }
+                    .clipToBounds()
             ) {
                 Box(
                     modifier = Modifier
+                        .requiredWidth(78.dp)
                         .testTag("app_library_cancel_button")
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable {
+                        .clickable(enabled = isSearchActive) {
                             keyboardController?.hide()
                             query = ""
                             onSetSearchActive(false)
                         }
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                        .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -396,7 +405,9 @@ fun AppLibraryPage(
                             fontSize = 16.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = Color.White.copy(alpha = 0.94f)
+                        color = Color.White.copy(alpha = 0.94f),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -417,6 +428,7 @@ fun AppLibraryPage(
             Box(
                 modifier = Modifier
                     .testTag("app_library_az_list_container")
+                    .graphicsLayer { alpha = reveal }
                     .widthIn(max = 560.dp)
                     .fillMaxSize()
                     .imePadding()
@@ -657,6 +669,11 @@ fun AppLibraryPage(
                     state = gridState,
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
+                        .graphicsLayer {
+                            // everything under the search bar is pulled down and fades away as the search list comes in
+                            translationY = reveal * with(pullDensity) { 96.dp.toPx() }
+                            alpha = (1f - reveal * 1.15f).coerceIn(0f, 1f)
+                        }
                         .testTag("app_library_folders_grid")
                         .widthIn(max = 560.dp)
                         .fillMaxSize(),

@@ -341,6 +341,15 @@ fun LauncherScreen(
     var isAppLibraryAtTop by remember { mutableStateOf(true) }
     val latestIsAppLibraryAtTop by rememberUpdatedState(isAppLibraryAtTop)
     var isAppLibrarySearchActive by remember { mutableStateOf(false) }
+    // 0..1: how far the App Library "pull down to search" has progressed (finger-driven, then settles open or closed)
+    val appLibraryPull = remember { Animatable(0f) }
+    LaunchedEffect(isAppLibrarySearchActive) {
+        appLibraryPull.animateTo(
+            if (isAppLibrarySearchActive) 1f else 0f,
+            tween(durationMillis = 260, easing = FastOutSlowInEasing)
+        )
+    }
+    val pullHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val latestIsAppLibrarySearchActive by rememberUpdatedState(isAppLibrarySearchActive)
     LaunchedEffect(pagerState.currentPage, totalPages) {
         if (pagerState.currentPage != totalPages - 1 && isAppLibrarySearchActive) {
@@ -501,11 +510,7 @@ fun LauncherScreen(
 
     // App Library A–Z search is rendered inside AppLibraryPage inside the Pager, so blur only the wallpaper
     // backdrop layer behind it rather than blurring the search results and A–Z index bar themselves.
-    val appLibraryWallpaperBlurDp by animateDpAsState(
-        targetValue = if (isAppLibrarySearchActive) (22f * blurMultiplier).dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "app_library_wallpaper_blur"
-    )
+    val appLibraryWallpaperBlurDp = (22f * blurMultiplier * appLibraryPull.value).dp
 
     val wallpaperScale by animateFloatAsState(
         targetValue = if (isOtherModalActive || isAppLibrarySearchActive || (state.openFolder != null && draggingOutFolderId == null && !state.isOpenFolderFromLibrary) || activeSearchProgress > 0.3f) 1.05f else 1f,
@@ -829,7 +834,8 @@ fun LauncherScreen(
                                         return@awaitEachGesture
                                     }
                                     var trackingAppLibraryPull = false
-                                    val triggerPullPx = with(density) { 28.dp.toPx() }
+                                    val triggerPullPx = with(density) { 130.dp.toPx() }
+                                    var pullTickBucket = 0
                                     val velocityTracker = VelocityTracker()
                                     velocityTracker.addPosition(down.uptimeMillis, downRootPos)
 
@@ -845,8 +851,9 @@ fun LauncherScreen(
                                             if (trackingAppLibraryPull) {
                                                 change.consume()
                                                 val releaseVelY = velocityTracker.calculateVelocity().y
-                                                if (totalDelta.y > triggerPullPx * 0.6f || releaseVelY > 420f) {
+                                                if (totalDelta.y > triggerPullPx * 0.5f || releaseVelY > 420f) {
                                                     isAppLibrarySearchActive = true
+                                                    pullHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                                 }
                                             }
                                             break
@@ -866,12 +873,25 @@ fun LauncherScreen(
 
                                             if (trackingAppLibraryPull) {
                                                 change.consume()
+                                                val pullP = (totalDelta.y / triggerPullPx).coerceIn(0f, 1f)
+                                                scope.launch { appLibraryPull.snapTo(pullP) }
+                                                val bucket = (pullP * 4f).toInt()
+                                                if (bucket != pullTickBucket) {
+                                                    pullTickBucket = bucket
+                                                    pullHaptic.performHapticFeedback(
+                                                        if (bucket >= 4) androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                                                        else androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                                    )
+                                                }
                                                 if (totalDelta.y >= triggerPullPx) {
                                                     isAppLibrarySearchActive = true
                                                     break
                                                 }
                                             }
                                         }
+                                    }
+                                    if (trackingAppLibraryPull && !isAppLibrarySearchActive) {
+                                        scope.launch { appLibraryPull.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
                                     }
                                     return@awaitEachGesture
                                 }
@@ -1534,6 +1554,7 @@ fun LauncherScreen(
                                         categorizedApps = state.categorizedApps,
                                         isSearchActive = isAppLibrarySearchActive,
                                         onSetSearchActive = { isAppLibrarySearchActive = it },
+                                        pullProgress = appLibraryPull.value,
                                         onLaunchApp = { app ->
                                             isAppLibrarySearchActive = false
                                             viewModel.launchApp(app)
@@ -1621,11 +1642,12 @@ fun LauncherScreen(
                                     }
                                     .offset { IntOffset(0, currentDockTranslationYPx.roundToInt()) }
                                     .graphicsLayer {
-                                        alpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f))
+                                        alpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f) * (1f - appLibraryPull.value))
                                             .coerceIn(0f, 1f)
+                                        translationY = appLibraryPull.value * 120.dp.toPx()
                                     }
                             ) {
-                                val dockPaneAlpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f)).coerceIn(0f, 1f)
+                                val dockPaneAlpha = (dockFlyIn * homeChromeVisibility * (1f - activeSearchProgress * 0.85f) * (1f - appLibraryPull.value)).coerceIn(0f, 1f)
                                 CompositionLocalProvider(
                                     LocalUseGlassPanes provides true,
                                     LocalGlassPaneAlpha provides dockPaneAlpha
