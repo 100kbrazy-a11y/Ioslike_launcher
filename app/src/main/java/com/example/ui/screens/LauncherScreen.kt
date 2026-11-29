@@ -1554,18 +1554,47 @@ fun LauncherScreen(
                             .offset { IntOffset(edgeOverscrollAnim.value.roundToInt(), 0) }
                     ) {
                         CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                        // Velocity-aware paging: a slow drag settles gently, a hard flick snaps fast, everything eases (critically
+                        // damped springs, so it never feels boxy or bouncy) and starts from the finger's own speed.
+                        val snapDistance = androidx.compose.foundation.pager.PagerSnapDistance.atMost(1)
+                        val flingGentle = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                            state = pagerState, pagerSnapDistance = snapDistance,
+                            snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 380f), snapPositionalThreshold = 0.35f
+                        )
+                        val flingMedium = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                            state = pagerState, pagerSnapDistance = snapDistance,
+                            snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 800f), snapPositionalThreshold = 0.3f
+                        )
+                        val flingQuick = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                            state = pagerState, pagerSnapDistance = snapDistance,
+                            snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 1500f), snapPositionalThreshold = 0.25f
+                        )
+                        val flingFast = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                            state = pagerState, pagerSnapDistance = snapDistance,
+                            snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 2600f), snapPositionalThreshold = 0.2f
+                        )
+                        val adaptiveFling = remember(flingGentle, flingMedium, flingQuick, flingFast, density) {
+                            object : androidx.compose.foundation.gestures.FlingBehavior {
+                                override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(
+                                    initialVelocity: Float
+                                ): Float {
+                                    val dpPerSec = kotlin.math.abs(initialVelocity) / density.density
+                                    val chosen = when {
+                                        dpPerSec < 350f -> flingGentle
+                                        dpPerSec < 1100f -> flingMedium
+                                        dpPerSec < 2600f -> flingQuick
+                                        else -> flingFast
+                                    }
+                                    return with(chosen) { performFling(initialVelocity) }
+                                }
+                            }
+                        }
                         HorizontalPager(
                             state = pagerState,
                             // A page settle can always be caught mid-flight with a new swipe (even when a finger lands on an icon); only a real
                             // icon pickup / drag locks paging.
                             userScrollEnabled = (!isTouchingGridItem || pagerState.isScrollInProgress) && draggedItem == null && !isFingerDraggingSearch,
-                            // Snappier paging: a shorter, stiffer settle and a lower threshold, one page per flick
-                            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
-                                state = pagerState,
-                                pagerSnapDistance = androidx.compose.foundation.pager.PagerSnapDistance.atMost(1),
-                                snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 1500f),
-                                snapPositionalThreshold = 0.3f
-                            ),
+                            flingBehavior = adaptiveFling,
                             modifier = Modifier.fillMaxSize()
                         ) { pageIndex ->
                                 when {
