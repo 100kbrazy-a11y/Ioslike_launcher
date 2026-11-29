@@ -280,6 +280,27 @@ fun LauncherSettingsScreen(
                             IosSectionDivider()
                         }
 
+                        if (prefs.wallpaperMode == com.example.model.WallpaperMode.SYSTEM &&
+                            matches("align", "move", "glass", "wallpaper", "offset")
+                        ) {
+                            val ctxAlign = androidx.compose.ui.platform.LocalContext.current
+                            IosDisclosureRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                iconTint = IosIndigo,
+                                title = "Align glass to wallpaper",
+                                valueText = if (canReadSystemWallpaper(ctxAlign)) "Move" else "Needs access",
+                                onClick = {
+                                    if (canReadSystemWallpaper(ctxAlign)) {
+                                        GlassAlign.editing = true
+                                        onDismiss()
+                                    } else {
+                                        openWallpaperAccessSettings(ctxAlign)
+                                    }
+                                }
+                            )
+                            IosSectionDivider()
+                        }
+
                         if (matches("glass engine", "strata", "panes", "liquid", "glass")) {
                             val ctxEngine = androidx.compose.ui.platform.LocalContext.current
                             IosSwitchRow(

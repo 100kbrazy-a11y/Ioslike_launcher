@@ -155,6 +155,8 @@ import com.example.ui.components.LocalLiquidGlassTweaks
 import com.example.ui.components.LocalQweaBackdropView
 import com.example.ui.components.LocalQweaModalBackdropView
 import com.example.ui.components.GlassEngine
+import com.example.ui.components.GlassAlign
+import com.example.ui.components.GlassAlignOverlay
 import com.example.ui.components.GlassPaneHost
 import com.example.ui.components.LocalGlassPaneAlpha
 import com.example.ui.components.LocalGlassPaneHost
@@ -737,7 +739,7 @@ fun LauncherScreen(
 
     val hostView = androidx.compose.ui.platform.LocalView.current
     val glassPaneHost = remember { GlassPaneHost(context) }
-    LaunchedEffect(Unit) { GlassEngine.load(context) }
+    LaunchedEffect(Unit) { GlassEngine.load(context); GlassAlign.load(context) }
     val paneLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(paneLifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -1944,6 +1946,10 @@ fun LauncherScreen(
                         }
                     }
                 }
+            }
+
+            if (GlassAlign.editing) {
+                GlassAlignOverlay(onDone = { GlassAlign.save(context); GlassAlign.editing = false })
             }
 
             // Edit / Settings / Done bar. It lives OUTSIDE the home layer on purpose: its glass bends the Home UI behind it, and the

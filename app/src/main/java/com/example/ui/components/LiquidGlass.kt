@@ -412,7 +412,10 @@ fun QweaWallpaperBackdropHost(
         customBitmap,
         isWallpaperDimmed,
         blurDp,
-        wallpaperScale
+        wallpaperScale,
+        GlassAlign.dx,
+        GlassAlign.dy,
+        GlassAlign.scale
     ) {
         var h = wallpaperMode.ordinal
         h = 31 * h + activePreset.ordinal
@@ -422,6 +425,9 @@ fun QweaWallpaperBackdropHost(
         h = 31 * h + (if (isWallpaperDimmed) 1 else 0)
         h = 31 * h + (blurDp.value * 10f).toInt()
         h = 31 * h + (wallpaperScale * 100f).toInt()
+        h = 31 * h + (GlassAlign.dx * 10000f).toInt()
+        h = 31 * h + (GlassAlign.dy * 10000f).toInt()
+        h = 31 * h + (GlassAlign.scale * 1000f).toInt()
         h
     }
     LaunchedEffect(backdropContentVersion) {
@@ -528,17 +534,27 @@ fun QweaWallpaperBackdropHost(
             // In SYSTEM mode keep the container INVISIBLE so OS live wallpaper shines behind MainActivity,
             // while BackdropCapture.draw(canvas, container, glassView) and QweaModalBackdropMirrorView
             // still draw imageView + overlayView pixels for lens refraction.
-            val targetVis = if (isSystemWallpaper) View.INVISIBLE else View.VISIBLE
+            val aligning = isSystemWallpaper && GlassAlign.editing
+            val targetVis = if (isSystemWallpaper && !aligning) View.INVISIBLE else View.VISIBLE
             if (container.visibility != targetVis) {
                 container.visibility = targetVis
             }
+            // while aligning, show the glass' copy half transparent over the real wallpaper so the two can be lined up
+            val targetAlpha = if (aligning) 0.5f else 1f
+            if (container.alpha != targetAlpha) container.alpha = targetAlpha
 
             val imageView = container.findViewWithTag<ImageView>(TAG_IMAGE_VIEW)
             val overlayView = container.findViewWithTag<View>(TAG_OVERLAY_VIEW)
 
             imageView?.apply {
-                if (scaleX != wallpaperScale) scaleX = wallpaperScale
-                if (scaleY != wallpaperScale) scaleY = wallpaperScale
+                val alignScale = if (isSystemWallpaper) GlassAlign.scale else 1f
+                val finalScale = wallpaperScale * alignScale
+                if (scaleX != finalScale) scaleX = finalScale
+                if (scaleY != finalScale) scaleY = finalScale
+                val tx = if (isSystemWallpaper) GlassAlign.dx * container.width else 0f
+                val ty = if (isSystemWallpaper) GlassAlign.dy * container.height else 0f
+                if (translationX != tx) translationX = tx
+                if (translationY != ty) translationY = ty
                 val sysBmp = systemBitmap
                 val customBmp = customBitmap
                 when {
