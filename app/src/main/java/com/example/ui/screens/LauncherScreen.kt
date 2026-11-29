@@ -187,6 +187,19 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private fun setLaunchOrigin(rect: Rect?, view: android.view.View) {
+    if (rect == null) return
+    val loc = IntArray(2)
+    view.getLocationOnScreen(loc)
+    // grow out of the middle 90% of the icon (the cell also holds the label)
+    val w = (rect.width * 0.8f).toInt().coerceAtLeast(1)
+    val h = w
+    val cx = rect.center.x.toInt()
+    val cy = (rect.top + rect.height * 0.42f).toInt()
+    com.example.data.LaunchOrigin.view = view
+    com.example.data.LaunchOrigin.rect = android.graphics.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+}
+
 private const val GRID_COLUMNS = 4
 private const val GRID_ROWS = 6
 private const val HYSTERESIS_THRESHOLD_PX = 10f
@@ -698,6 +711,7 @@ fun LauncherScreen(
         isFingerDraggingSearch ||
         unlockFlyInProgress.isRunning
 
+    val hostView = androidx.compose.ui.platform.LocalView.current
     val glassPaneHost = remember { GlassPaneHost(context) }
     LaunchedEffect(Unit) { GlassEngine.load(context) }
     val paneLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -1176,6 +1190,7 @@ fun LauncherScreen(
                                                         when (item) {
                                                             is HomeItem.AppShortcut -> {
                                                                 if (!latestState.isJiggleMode) {
+                                                                    setLaunchOrigin(itemBoundsMap[item.id], hostView)
                                                                     viewModel.launchApp(item.app)
                                                                 }
                                                             }
@@ -1642,7 +1657,10 @@ fun LauncherScreen(
                                                     isPressedOverride = pressedItemId == dockItemId,
                                                     enableBuiltinLongClick = false,
                                                     onClick = {
-                                                        if (!state.isJiggleMode) viewModel.launchApp(app)
+                                                        if (!state.isJiggleMode) {
+                                                            setLaunchOrigin(dockItemBoundsMap[app.packageName], hostView)
+                                                            viewModel.launchApp(app)
+                                                        }
                                                     },
                                                     onLongClick = {},
                                                     onRemoveClick = { viewModel.pinOrUnpinDock(app) }

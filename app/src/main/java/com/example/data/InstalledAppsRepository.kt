@@ -28,6 +28,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** Set by the Home screen right before an app is launched: the tapped icon's on-screen rect, so the app grows out of it. */
+object LaunchOrigin {
+    @Volatile var rect: android.graphics.Rect? = null
+    @Volatile var view: android.view.View? = null
+}
+
 class InstalledAppsRepository(private val context: Context) {
 
     private val iconDiskCacheDir: File
@@ -482,6 +488,17 @@ class InstalledAppsRepository(private val context: Context) {
         }
     }
 
+    private fun launchOptions(): android.os.Bundle? {
+        val rect = LaunchOrigin.rect ?: return null
+        val view = LaunchOrigin.view ?: return null
+        LaunchOrigin.rect = null
+        return runCatching {
+            android.app.ActivityOptions.makeScaleUpAnimation(
+                view, rect.left, rect.top, rect.width(), rect.height()
+            ).toBundle()
+        }.getOrNull()
+    }
+
     fun launchApp(app: InstalledApp): Boolean {
         return runCatching {
             val intent = Intent.makeMainActivity(
@@ -489,7 +506,7 @@ class InstalledAppsRepository(private val context: Context) {
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             }
-            context.startActivity(intent)
+            context.startActivity(intent, launchOptions())
             true
         }.getOrElse {
             runCatching {
