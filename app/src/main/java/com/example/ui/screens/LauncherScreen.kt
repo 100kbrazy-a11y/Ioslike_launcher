@@ -277,6 +277,24 @@ fun LauncherScreen(
     val totalPages = 1 + homePageCount + 1
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { totalPages })
 
+    // Leaving the launcher (home press, opening an app): glide back to the first home page so we always come back to it.
+    // ON_STOP is the safety net if the glide did not finish before the window was hidden.
+    DisposableEffect(lifecycleOwner, pagerState) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (pagerState.currentPage != 1) {
+                    scope.launch { pagerState.animateScrollToPage(1, animationSpec = spring(dampingRatio = 1f, stiffness = 380f)) }
+                }
+                Lifecycle.Event.ON_STOP -> if (pagerState.currentPage != 1) {
+                    scope.launch { pagerState.scrollToPage(1) }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val context = LocalContext.current
     val isHomePage = pagerState.currentPage in 1..homePageCount
     val isSystemWallpaper = state.preferences.wallpaperMode == WallpaperMode.SYSTEM
