@@ -37,6 +37,16 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
           touch .env
 
+      # On-device language model for "search by meaning" (about 6 MB). If this download ever fails the app still works:
+      # it falls back to its built-in word-meaning matcher.
+      - name: Download the sentence-embedding model
+        continue-on-error: true
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 -o app/src/main/assets/universal_sentence_encoder.tflite \
+            https://storage.googleapis.com/mediapipe-models/text_embedder/universal_sentence_encoder/float32/latest/universal_sentence_encoder.tflite
+          ls -l app/src/main/assets
+
       # Release build (not debuggable, optimised) signed with the stable key in ci/, so every build has the same signature
       - name: Compile (release)
         env:
@@ -46,12 +56,12 @@ jobs:
         run: gradle --no-daemon assembleRelease --stacktrace
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/*.apk IslandOS-0.0.1-The-Rebirth-Update.apk
+        run: cp app/build/outputs/apk/release/*.apk IslandOS-2.0.1-The-Endeavor-Update.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: IslandOS-0.0.1-The-Rebirth-Update
-          path: IslandOS-0.0.1-The-Rebirth-Update.apk
+          name: IslandOS-2.0.1-The-Endeavor-Update
+          path: IslandOS-2.0.1-The-Endeavor-Update.apk
           retention-days: 30
 
       - name: Publish the release
@@ -59,6 +69,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.0.1 >/dev/null 2>&1 && gh release delete v0.0.1 --yes --cleanup-tag || true
-          gh release create v0.0.1 IslandOS-0.0.1-The-Rebirth-Update.apk --target "$GITHUB_SHA" \
-            --title "0.0.1 The Rebirth Update" --notes "IslandOS 0.0.1 The Rebirth Update"
+          gh release view v2.0.1 >/dev/null 2>&1 && gh release delete v2.0.1 --yes --cleanup-tag || true
+          gh release create v2.0.1 IslandOS-2.0.1-The-Endeavor-Update.apk --target "$GITHUB_SHA" \
+            --title "2.0.1 The Endeavor Update" --notes "IslandOS 2.0.1 The Endeavor Update"

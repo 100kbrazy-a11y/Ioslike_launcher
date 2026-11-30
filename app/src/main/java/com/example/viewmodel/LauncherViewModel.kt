@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -132,6 +134,60 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(buildInitialState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
+    // --- Search engine (2.0.1 The Endeavor Update) ---
+    private val _searchOutput = MutableStateFlow(com.example.search.SearchOutput("", emptyList()))
+    /** ranked Spotlight results and the query they answer; kept out of [uiState] so typing doesn't recompose the whole launcher */
+    val searchOutput: StateFlow<com.example.search.SearchOutput> = _searchOutput.asStateFlow()
+    private val _searchAccessMissing = MutableStateFlow(false)
+    /** true while contacts / files / calendar access has never been offered to the user */
+    val searchAccessMissing: StateFlow<Boolean> = _searchAccessMissing.asStateFlow()
+    @Volatile var searchServices: com.example.search.SearchServices? = null
+        private set
+
+    private fun startSearchEngine() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val s = runCatching { com.example.search.SearchServices.get(getApplication<Application>()) }.getOrNull() ?: return@launch
+            searchServices = s
+            refreshSearchAccess()
+            launch { s.repository.output.collect { _searchOutput.value = it } }
+            launch {
+                _uiState.map { it.allApps }.distinctUntilChanged().collect { apps ->
+                    if (apps.isNotEmpty()) runCatching { s.onAppsChanged(apps) }
+                }
+            }
+            launch { _uiState.map { it.spotlightQuery }.distinctUntilChanged().collect { s.repository.setQuery(it) } }
+        }
+    }
+
+    fun refreshSearchAccess() {
+        val s = searchServices
+        _searchAccessMissing.value = s != null && !s.prefs.accessAsked && s.missingPermissions().isNotEmpty()
+    }
+
+    fun searchPermissionsToRequest(): Array<String> = searchServices?.missingPermissions() ?: emptyArray()
+
+    /** the system permission dialog was answered (or Settings changed a switch) */
+    fun onSearchSourcesChanged() {
+        val s = searchServices ?: return
+        s.prefs.accessAsked = true
+        s.onSourcesChanged()
+        refreshSearchAccess()
+    }
+
+    fun openSearchResult(result: com.example.search.SearchResult) {
+        hapticIfEnabled()
+        val s = searchServices ?: return
+        s.frecency.record(result.id)
+        when (val a = result.action) {
+            is com.example.search.SearchAction.LaunchApp ->
+                _uiState.value.allApps.firstOrNull { it.appKey == a.appKey }?.let { launchApp(it) }
+            else -> {
+                _uiState.update { it.copy(isSpotlightOpen = false, spotlightQuery = "") }
+                s.actions.execute(a) { }
+            }
+        }
+    }
+
     private val screenUnlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -167,6 +223,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
+        startSearchEngine()
         startInitialStartupAndObserve()
         observeTelemetry()
         startClockLoop()
@@ -1257,6 +1314,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(app: InstalledApp) {
         hapticIfEnabled()
+        searchServices?.frecency?.record("app:${app.appKey}")
         if (app.isInternalLauncherApp) {
             _uiState.update { state ->
                 val updatedRecents = (listOf(app) + state.recentApps.filterNot {

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -231,6 +232,12 @@ fun LauncherScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    val searchOutput by viewModel.searchOutput.collectAsStateWithLifecycle()
+    val searchAccessMissing by viewModel.searchAccessMissing.collectAsStateWithLifecycle()
+    val searchPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { viewModel.onSearchSourcesChanged() }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -2375,7 +2382,15 @@ fun LauncherScreen(
                         onSearchKeepNotes = viewModel::searchInKeepNotes,
                         onCreateKeepNote = viewModel::createKeepNoteAndOpen,
                         onOpenFile = viewModel::openFileFromSpotlight,
-                        onScanDocument = viewModel::openDocumentScanner
+                        onScanDocument = viewModel::openDocumentScanner,
+                        searchResults = searchOutput.results,
+                        searchResultsQuery = searchOutput.query,
+                        onOpenSearchResult = viewModel::openSearchResult,
+                        showSearchAccessPrompt = searchAccessMissing,
+                        onAllowSearchAccess = {
+                            val needed = viewModel.searchPermissionsToRequest()
+                            if (needed.isEmpty()) viewModel.onSearchSourcesChanged() else searchPermissionLauncher.launch(needed)
+                        }
                     )
                 }
             }
@@ -2416,7 +2431,9 @@ fun LauncherScreen(
                         onEndDragDismiss = {
                             val shouldKeepOpen = searchRevealProgress > 0.68f
                             settleSearchTo(open = shouldKeepOpen)
-                        }
+                        },
+                        topSearchResult = if (searchOutput.query.trim() == state.spotlightQuery.trim()) searchOutput.results.firstOrNull() else null,
+                        onOpenSearchResult = viewModel::openSearchResult
                     )
                 }
             }

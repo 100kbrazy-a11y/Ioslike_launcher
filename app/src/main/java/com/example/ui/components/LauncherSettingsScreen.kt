@@ -638,6 +638,13 @@ fun LauncherSettingsScreen(
                 }
             }
 
+            // Section 3b: Search engine (2.0.1)
+            if (matches("search", "spotlight", "contacts", "files", "calendar", "semantic", "ocr", "suggestions", "index")) {
+                item(key = "section_search_engine") {
+                    SearchEngineSettingsSection(cardColor = cardColor)
+                }
+            }
+
             // Section 4: Gestures & Haptics
             if (matches("haptic", "vibration", "touch", "speed", "hold", "jiggle", "edit", "gesture")) {
                 item(key = "section_gestures_haptics") {
@@ -1057,5 +1064,109 @@ private fun IosSliderControl(
                 inactiveTrackColor = Color(0xFF3A3A3C)
             )
         )
+    }
+}
+
+
+/** Switches for what Spotlight can search. Self-contained: reads and writes the search preferences directly. */
+@Composable
+private fun SearchEngineSettingsSection(cardColor: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val services = remember { runCatching { com.example.search.SearchServices.get(context) }.getOrNull() } ?: return
+    val prefs = services.prefs
+    var contacts by remember { mutableStateOf(prefs.contacts) }
+    var files by remember { mutableStateOf(prefs.files) }
+    var calendar by remember { mutableStateOf(prefs.calendar) }
+    var semantic by remember { mutableStateOf(prefs.semantic) }
+    var ocr by remember { mutableStateOf(prefs.ocr) }
+    var web by remember { mutableStateOf(prefs.webSuggestions) }
+    var allFiles by remember { mutableStateOf(com.example.search.SearchPermissions.allFilesAccess()) }
+
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        prefs.accessAsked = true
+        services.onSourcesChanged()
+    }
+
+    fun changed() {
+        services.onSourcesChanged()
+        val missing = services.missingPermissions()
+        if (missing.isNotEmpty()) launcher.launch(missing)
+    }
+
+    IosSettingsSection(header = "SEARCH ON THIS PHONE", cardColor = cardColor) {
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosBlue,
+            title = "Contacts",
+            subtitle = "Names, nicknames, numbers and notes",
+            checked = contacts,
+            onCheckedChange = { contacts = it; prefs.contacts = it; changed() }
+        )
+        IosSectionDivider()
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosBlue,
+            title = "Files & Screenshots",
+            subtitle = "Documents, downloads, media, and text inside PDFs and screenshots",
+            checked = files,
+            onCheckedChange = { files = it; prefs.files = it; changed() }
+        )
+        IosSectionDivider()
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosBlue,
+            title = "Calendar",
+            subtitle = "Events from two weeks ago to six months ahead",
+            checked = calendar,
+            onCheckedChange = { calendar = it; prefs.calendar = it; changed() }
+        )
+        IosSectionDivider()
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosGreen,
+            title = "Search by meaning",
+            subtitle = if (services.engine.isNeuralLoaded) "Runs a small language model on this phone" else "Built-in word-meaning matching (language model not installed)",
+            checked = semantic,
+            onCheckedChange = { semantic = it; prefs.semantic = it }
+        )
+        IosSectionDivider()
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosGreen,
+            title = "Read text in screenshots & scanned PDFs",
+            subtitle = "On-device OCR, runs while charging or idle",
+            checked = ocr,
+            onCheckedChange = { ocr = it; prefs.ocr = it; com.example.search.index.IndexScheduler.requestDeep(context) }
+        )
+        IosSectionDivider()
+        IosSwitchRow(
+            icon = Icons.Rounded.Search,
+            iconTint = IosOrange,
+            title = "Web suggestions",
+            subtitle = "Sends what you type to Google to suggest searches",
+            checked = web,
+            onCheckedChange = { web = it; prefs.webSuggestions = it }
+        )
+        if (files && !allFiles && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            IosSectionDivider()
+            IosDisclosureRow(
+                icon = Icons.Rounded.Search,
+                iconTint = IosOrange,
+                title = "Allow access to all files",
+                valueText = "Needed for PDFs & docs",
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                .setData(android.net.Uri.parse("package:" + context.packageName))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    allFiles = com.example.search.SearchPermissions.allFilesAccess()
+                }
+            )
+        }
     }
 }

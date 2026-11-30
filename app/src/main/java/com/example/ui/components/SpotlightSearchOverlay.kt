@@ -234,7 +234,13 @@ fun SpotlightSearchOverlay(
     onSearchKeepNotes: (String) -> Unit,
     onCreateKeepNote: (String) -> Unit,
     onOpenFile: (DeviceFileItem?) -> Unit,
-    onScanDocument: () -> Unit
+    onScanDocument: () -> Unit,
+    /** ranked output of the search engine and the query it answers (the UI ignores output for an older query) */
+    searchResults: List<com.example.search.SearchResult> = emptyList(),
+    searchResultsQuery: String = "",
+    onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {},
+    showSearchAccessPrompt: Boolean = false,
+    onAllowSearchAccess: () -> Unit = {}
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
@@ -260,9 +266,25 @@ fun SpotlightSearchOverlay(
             showMoreApps = showMoreApps
         )
     }
-    val suggestedOrFilteredApps = filterResult.apps
+    val engineReady = query.isNotEmpty() && searchResultsQuery.trim() == query
+    val engineResults = if (engineReady) searchResults else emptyList()
+    val engineApps = remember(engineResults, state.allApps) {
+        if (!engineReady) null else {
+            val byKey = state.allApps.associateBy { it.appKey }
+            engineResults.asSequence()
+                .filter { it.type == com.example.search.ResultType.APP }
+                .mapNotNull { r -> (r.action as? com.example.search.SearchAction.LaunchApp)?.let { byKey[it.appKey] } }
+                .take(8)
+                .toList()
+        }
+    }
+    val suggestedOrFilteredApps = if (query.isEmpty()) filterResult.apps else (engineApps ?: filterResult.apps)
     val matchingKeepNotes = filterResult.matchingKeepNotes
-    val matchingFiles = filterResult.matchingFiles
+    val engineHasFiles = engineResults.any { it.type == com.example.search.ResultType.FILE }
+    val matchingFiles = if (engineHasFiles) emptyList() else filterResult.matchingFiles
+    val showWebFallbackNow = if (engineReady) {
+        engineResults.none { it.type != com.example.search.ResultType.WEB } || isWebSearchQuery(query)
+    } else filterResult.showWebFallback
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
@@ -379,6 +401,9 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(top = 14.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // 0. Calculator / conversion / link / phone answers from the search engine
+                searchInstantSection(engineResults, onOpenSearchResult)
+
                 // 1. Suggestions Header + 4-Column Frosted Glass Pod
                 // Shown when empty (Suggestions) or when matching apps exist (Top Hit Apps)
                 if (query.isEmpty() || suggestedOrFilteredApps.isNotEmpty()) {
@@ -464,6 +489,10 @@ fun SpotlightSearchOverlay(
                         }
                     }
                 }
+
+                // 1b. Permission prompt (empty screen) and the engine's shortcut / settings / contact / calendar / file / web sections
+                searchAccessPrompt(visible = query.isEmpty() && showSearchAccessPrompt, onAllow = onAllowSearchAccess)
+                searchEngineSections(engineResults, onOpenSearchResult)
 
                 // 2. Contextual Scan Document Action (only shown when typed query applies to scanning/documents)
                 if (filterResult.showScanAction) {
@@ -587,7 +616,7 @@ fun SpotlightSearchOverlay(
                 }
 
                 // 5. Web Search Fallback (shown when no local items match or query targets the web)
-                if (filterResult.showWebFallback) {
+                if (showWebFallbackNow) {
                     item {
                         SpotlightSectionCard(title = "Web Search • Default Browser") {
                             SpotlightResultItemRow(
@@ -649,7 +678,10 @@ fun UnifiedMorphingSearchPill(
     onLaunchApp: (InstalledApp) -> Unit,
     onSearchWeb: (String) -> Unit,
     onDragDismissDelta: (Float) -> Unit,
-    onEndDragDismiss: () -> Unit
+    onEndDragDismiss: () -> Unit,
+    /** best match from the search engine for what is typed right now (null while it is still working) */
+    topSearchResult: com.example.search.SearchResult? = null,
+    onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val focusRequester = remember { FocusRequester() }
@@ -675,7 +707,9 @@ fun UnifiedMorphingSearchPill(
     val submitQueryAction = {
         if (query.isNotEmpty()) {
             keyboardController?.hide()
-            if (firstMatchingApp != null) {
+            if (topSearchResult != null) {
+                onOpenSearchResult(topSearchResult)
+            } else if (firstMatchingApp != null) {
                 onLaunchApp(firstMatchingApp)
             } else {
                 onSearchWeb(query)
@@ -1020,7 +1054,7 @@ private fun SpotlightShortcutActionRow(
 }
 
 @Composable
-private fun SpotlightSectionCard(
+internal fun SpotlightSectionCard(
     title: String,
     content: @Composable () -> Unit
 ) {
@@ -1061,7 +1095,7 @@ private fun SpotlightSectionCard(
 }
 
 @Composable
-private fun SpotlightResultItemRow(
+internal fun SpotlightResultItemRow(
     icon: ImageVector,
     iconBg: Color,
     title: String,

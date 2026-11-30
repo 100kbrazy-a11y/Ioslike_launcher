@@ -16,11 +16,17 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 44
-    versionName = "0.0.1 The Rebirth Update"
+    versionCode = 45
+    versionName = "2.0.1 The Endeavor Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // the on-device language model ships native code; keep the two ABIs real phones use
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
   }
+
+  // the embedding model is memory-mapped straight from the APK, so it must not be compressed
+  androidResources { noCompress += "tflite" }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
@@ -104,8 +110,12 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   // implementation(libs.androidx.navigation.compose)
-  // implementation(libs.androidx.room.ktx)
-  // implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.room.runtime)
+  // 2.0.1 search engine: background indexing, on-device text embeddings (semantic search) and OCR
+  implementation("androidx.work:work-runtime-ktx:2.10.0")
+  implementation("com.google.mediapipe:tasks-text:0.10.14")
+  implementation("com.google.mlkit:text-recognition:16.0.1")
   implementation(libs.coil.compose)
   implementation(libs.qwea0.liquidglass)
   // implementation(libs.converter.moshi)
@@ -141,6 +151,6 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  // "ksp"(libs.androidx.room.compiler)
+  "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
