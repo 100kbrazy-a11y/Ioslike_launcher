@@ -11,10 +11,11 @@ enum class ResultType(val label: String, val order: Int) {
     SETTING("Settings", 3),
     CONTACT("Contacts", 4),
     EVENT("Calendar", 5),
-    FILE("Files", 6),
-    SCREENSHOT("Screenshots", 7),
-    BANG("Search the Web", 8),
-    WEB("Web Suggestions", 9)
+    PHOTO("Photos", 6),
+    FILE("Files", 7),
+    SCREENSHOT("Screenshots", 8),
+    BANG("Search the Web", 9),
+    WEB("Web Suggestions", 10)
 }
 
 /** What happens when a result is opened. */

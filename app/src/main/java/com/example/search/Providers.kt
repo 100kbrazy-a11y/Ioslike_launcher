@@ -257,12 +257,14 @@ class IndexedContentProvider(
     private fun allowed(i: IndexedItem) = when (i.type) {
         "contact" -> prefs.contacts
         "event" -> prefs.calendar
+        "photo" -> prefs.photos
         else -> prefs.files
     }
 
     private fun allowed(t: ResultType) = when (t) {
         ResultType.CONTACT -> prefs.contacts
         ResultType.EVENT -> prefs.calendar
+        ResultType.PHOTO -> prefs.photos
         else -> prefs.files
     }
 
@@ -274,10 +276,14 @@ class IndexedContentProvider(
     }
 
     companion object {
+        private fun photoSubtitle(i: IndexedItem): String =
+            i.body.split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString(" \u00B7 ").ifBlank { "Photo" }
+
         fun toCandidate(i: IndexedItem, lex: Float, semantic: Float = 0f): Candidate {
             val type = when (i.type) {
                 "contact" -> ResultType.CONTACT
                 "event" -> ResultType.EVENT
+                "photo" -> ResultType.PHOTO
                 "screenshot" -> ResultType.SCREENSHOT
                 else -> ResultType.FILE
             }
@@ -286,7 +292,7 @@ class IndexedContentProvider(
                 id = i.itemKey,
                 type = type,
                 title = i.title,
-                subtitle = i.subtitle,
+                subtitle = if (i.type == "photo") photoSubtitle(i) else i.subtitle,
                 action = action,
                 aliases = i.aliases.split('|').filter { it.isNotBlank() },
                 lexicalOverride = if (lex > 0f) lex else null,
@@ -338,6 +344,7 @@ class SemanticProvider(
                 val ok = when (item.type) {
                     "contact" -> prefs.contacts
                     "event" -> prefs.calendar
+                    "photo" -> prefs.photos
                     else -> prefs.files
                 }
                 if (!ok) continue
@@ -393,5 +400,52 @@ class WebSuggestionProvider(private val prefs: SearchPrefs) : SearchProvider {
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
         }
+    }
+}
+
+/**
+ * Photos by what is in them and when they were taken: "dog", "beach photos", "pictures from last week", "pizza november".
+ * Words the labeler wrote are matched by full-text search; one-word queries also try related words ("puppy" finds "dog").
+ */
+class PhotoProvider(private val items: ItemDao, private val prefs: SearchPrefs) : SearchProvider {
+    override val id = "photos"
+    override val tier = SearchTier.ASYNC
+    override val debounceMs = 90L
+
+    private val fillers = setOf(
+        "photo", "photos", "picture", "pictures", "pic", "pics", "image", "images", "of", "from", "in", "the", "a", "an",
+        "my", "with", "taken", "at", "on", "during", "show", "me", "find", "all", "pictures", "snaps", "shots"
+    )
+    private val intentWords = setOf("photo", "photos", "picture", "pictures", "pic", "pics", "image", "images", "selfie", "selfies")
+
+    override suspend fun search(query: ParsedQuery): List<Candidate> {
+        if (!prefs.photos || query.isEmpty || query.raw.startsWith("!")) return emptyList()
+        val time = TimeQuery.parse(query.tokens)
+        val intent = query.tokens.any { it in intentWords }
+        val terms = query.tokens.filter { it !in fillers && (time == null || it !in time.words) }
+        val from = time?.fromSec ?: 0L
+        val to = time?.toSec ?: Long.MAX_VALUE / 4
+
+        val found: List<IndexedItem> = if (terms.isEmpty()) {
+            if (time == null && !intent) return emptyList()
+            items.photosBetween(from, to, 60)
+        } else {
+            val match = matchFor(terms) ?: return emptyList()
+            try { items.searchPhotos(match, from, to, 60) } catch (_: Exception) { emptyList() }
+        }
+        return found.mapIndexed { i, p ->
+            IndexedContentProvider.toCandidate(p, (0.74f - i * 0.004f).coerceAtLeast(0.5f))
+        }
+    }
+
+    private fun matchFor(terms: List<String>): String? {
+        val clean = terms.map { t -> t.filter { it.isLetterOrDigit() } }.filter { it.length >= 2 }.take(5)
+        if (clean.isEmpty()) return null
+        if (clean.size == 1) {
+            val w = clean[0]
+            val related = SemanticLexicon.related(w).filter { r -> r.all { it.isLetter() } && r.length >= 3 }.take(4)
+            return (listOf(w) + related).joinToString(" OR ") { "$it*" }
+        }
+        return clean.joinToString(" ") { "$it*" }
     }
 }

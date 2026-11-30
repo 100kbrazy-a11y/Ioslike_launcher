@@ -15,7 +15,7 @@ import android.telephony.TelephonyManager
 import android.widget.Toast
 import java.util.Locale
 
-enum class QuickKind { CALL, MESSAGE, CHAT, OPEN, SHARE, COPY, NAVIGATE, INFO, UNINSTALL }
+enum class QuickKind { CALL, MESSAGE, CHAT, OPEN, SHARE, COPY, NAVIGATE, INFO, UNINSTALL, GOOGLE_PHOTOS }
 
 /** One button in the panel that slides out when a result is held. */
 data class QuickAction(val kind: QuickKind, val label: String)
@@ -24,6 +24,8 @@ object QuickActions {
     fun forResult(r: SearchResult): List<QuickAction> = when (r.type) {
         ResultType.CONTACT -> if (r.extra.isNullOrBlank()) listOf(QuickAction(QuickKind.OPEN, "Open"))
         else listOf(QuickAction(QuickKind.CALL, "Call"), QuickAction(QuickKind.MESSAGE, "Message"), QuickAction(QuickKind.CHAT, "Chat"))
+        ResultType.PHOTO ->
+            listOf(QuickAction(QuickKind.OPEN, "Open"), QuickAction(QuickKind.SHARE, "Share"), QuickAction(QuickKind.GOOGLE_PHOTOS, "Google Photos"))
         ResultType.FILE, ResultType.SCREENSHOT ->
             listOf(QuickAction(QuickKind.OPEN, "Open"), QuickAction(QuickKind.SHARE, "Share"), QuickAction(QuickKind.COPY, "Copy name"))
         ResultType.EVENT -> buildList {
@@ -54,6 +56,7 @@ class QuickActionRunner(private val context: Context, private val executor: Sear
                 QuickKind.CALL -> start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(r.extra.orEmpty()))))
                 QuickKind.MESSAGE -> openMessages(r.extra.orEmpty(), null)
                 QuickKind.CHAT -> openChat(r.extra.orEmpty())
+                QuickKind.GOOGLE_PHOTOS -> openGooglePhotos()
                 QuickKind.COPY -> copy(if (r.type == ResultType.INSTANT) r.title else r.title)
                 QuickKind.SHARE -> share(r)
                 QuickKind.NAVIGATE -> start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(QuickActions.eventPlace(r)))))
@@ -128,7 +131,7 @@ class QuickActionRunner(private val context: Context, private val executor: Sear
     private fun share(r: SearchResult) {
         val a = r.action
         val send = Intent(Intent.ACTION_SEND)
-        if (a is SearchAction.OpenUri && (r.type == ResultType.FILE || r.type == ResultType.SCREENSHOT)) {
+        if (a is SearchAction.OpenUri && (r.type == ResultType.FILE || r.type == ResultType.SCREENSHOT || r.type == ResultType.PHOTO)) {
             send.type = a.mime ?: "*/*"
             send.putExtra(Intent.EXTRA_STREAM, Uri.parse(a.uri))
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -138,6 +141,11 @@ class QuickActionRunner(private val context: Context, private val executor: Sear
             send.putExtra(Intent.EXTRA_TEXT, (a as? SearchAction.WebUrl)?.url ?: r.title)
         }
         start(Intent.createChooser(send, null))
+    }
+
+    private fun openGooglePhotos() {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.photos")
+        start(launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://photos.google.com")))
     }
 
     private fun packageOf(r: SearchResult): String? = when (val a = r.action) {

@@ -140,6 +140,7 @@ class ResultRanker {
         ResultType.SETTING -> 0.96f
         ResultType.EVENT -> 0.95f
         ResultType.SHORTCUT -> 0.93f
+        ResultType.PHOTO -> 0.92f
         ResultType.FILE -> 0.9f
         ResultType.SCREENSHOT -> 0.85f
         ResultType.BANG -> 1.0f
@@ -153,6 +154,7 @@ class ResultRanker {
         ResultType.SETTING -> 5
         ResultType.CONTACT -> 6
         ResultType.EVENT -> 5
+        ResultType.PHOTO -> 24
         ResultType.FILE -> 8
         ResultType.SCREENSHOT -> 6
         ResultType.BANG -> 4

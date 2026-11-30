@@ -16,7 +16,7 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 46
+    versionCode = 47
     versionName = "2.0.1 The Endeavor Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -116,6 +116,7 @@ dependencies {
   implementation("androidx.work:work-runtime-ktx:2.10.0")
   implementation("com.google.mediapipe:tasks-text:0.10.14")
   implementation("com.google.mlkit:text-recognition:16.0.1")
+  implementation("com.google.mlkit:image-labeling:17.0.9")
   implementation(libs.coil.compose)
   implementation(libs.qwea0.liquidglass)
   // implementation(libs.converter.moshi)

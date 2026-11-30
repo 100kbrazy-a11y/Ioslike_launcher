@@ -521,7 +521,7 @@ fun SpotlightSearchOverlay(
 
                 // 1b. Permission prompt (empty screen) and the engine's shortcut / settings / contact / calendar / file / web sections
                 searchAccessPrompt(visible = query.isEmpty() && showSearchAccessPrompt, onAllow = onAllowSearchAccess)
-                searchEngineSections(engineResults, appsByPackage, panel, resultCallbacks)
+                searchEngineSections(engineResults, query, appsByPackage, panel, resultCallbacks)
 
                 // 2. Contextual Scan Document Action (only shown when typed query applies to scanning/documents)
                 if (filterResult.showScanAction) {

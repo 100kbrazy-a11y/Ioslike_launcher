@@ -31,7 +31,7 @@ object SearchPermissions {
         val out = ArrayList<String>()
         if (prefs.contacts && !contacts(c)) out.add(Manifest.permission.READ_CONTACTS)
         if (prefs.calendar && !calendar(c)) out.add(Manifest.permission.READ_CALENDAR)
-        if (prefs.files && !files(c)) {
+        if ((prefs.files || prefs.photos) && !files(c)) {
             if (Build.VERSION.SDK_INT >= 33) {
                 out.add(Manifest.permission.READ_MEDIA_IMAGES)
                 out.add(Manifest.permission.READ_MEDIA_VIDEO)

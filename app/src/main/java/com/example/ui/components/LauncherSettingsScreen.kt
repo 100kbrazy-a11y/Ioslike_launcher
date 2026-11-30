@@ -67,6 +67,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1068,7 +1076,7 @@ private fun IosSliderControl(
 }
 
 
-/** Switches for what Spotlight can search. Self-contained: reads and writes the search preferences directly. */
+/** Search index progress + switches for what Spotlight can search. Self-contained: reads and writes the search preferences directly. */
 @Composable
 private fun SearchEngineSettingsSection(cardColor: Color) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1076,17 +1084,22 @@ private fun SearchEngineSettingsSection(cardColor: Color) {
     val prefs = services.prefs
     var contacts by remember { mutableStateOf(prefs.contacts) }
     var files by remember { mutableStateOf(prefs.files) }
+    var photos by remember { mutableStateOf(prefs.photos) }
     var calendar by remember { mutableStateOf(prefs.calendar) }
     var semantic by remember { mutableStateOf(prefs.semantic) }
     var ocr by remember { mutableStateOf(prefs.ocr) }
     var web by remember { mutableStateOf(prefs.webSuggestions) }
-    var allFiles by remember { mutableStateOf(com.example.search.SearchPermissions.allFilesAccess()) }
+    val allFiles = com.example.search.SearchPermissions.allFilesAccess()
+    val status by services.status.collectAsState()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { services.refreshStatus() }
 
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) {
         prefs.accessAsked = true
         services.onSourcesChanged()
+        services.startManualIndex()
     }
 
     fun changed() {
@@ -1095,77 +1108,196 @@ private fun SearchEngineSettingsSection(cardColor: Color) {
         if (missing.isNotEmpty()) launcher.launch(missing)
     }
 
-    IosSettingsSection(header = "SEARCH ON THIS PHONE", cardColor = cardColor) {
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosBlue,
-            title = "Contacts",
-            subtitle = "Names, nicknames, numbers and notes",
-            checked = contacts,
-            onCheckedChange = { contacts = it; prefs.contacts = it; changed() }
-        )
-        IosSectionDivider()
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosBlue,
-            title = "Files & Screenshots",
-            subtitle = "Documents, downloads, media, and text inside PDFs and screenshots",
-            checked = files,
-            onCheckedChange = { files = it; prefs.files = it; changed() }
-        )
-        IosSectionDivider()
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosBlue,
-            title = "Calendar",
-            subtitle = "Events from two weeks ago to six months ahead",
-            checked = calendar,
-            onCheckedChange = { calendar = it; prefs.calendar = it; changed() }
-        )
-        IosSectionDivider()
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosGreen,
-            title = "Search by meaning",
-            subtitle = if (services.engine.isNeuralLoaded) "Runs a small language model on this phone" else "Built-in word-meaning matching (language model not installed)",
-            checked = semantic,
-            onCheckedChange = { semantic = it; prefs.semantic = it }
-        )
-        IosSectionDivider()
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosGreen,
-            title = "Read text in screenshots & scanned PDFs",
-            subtitle = "On-device OCR, runs while charging or idle",
-            checked = ocr,
-            onCheckedChange = { ocr = it; prefs.ocr = it; com.example.search.index.IndexScheduler.requestDeep(context) }
-        )
-        IosSectionDivider()
-        IosSwitchRow(
-            icon = Icons.Rounded.Search,
-            iconTint = IosOrange,
-            title = "Web suggestions",
-            subtitle = "Sends what you type to Google to suggest searches",
-            checked = web,
-            onCheckedChange = { web = it; prefs.webSuggestions = it }
-        )
-        if (files && !allFiles && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        IosSettingsSection(header = "SEARCH INDEX", cardColor = cardColor) {
+            IndexProgressCard(
+                status = status,
+                onIndexNow = {
+                    val missing = services.missingPermissions()
+                    if (missing.isNotEmpty()) launcher.launch(missing) else services.startManualIndex()
+                },
+                onStop = { services.stopManualIndex() }
+            )
+        }
+
+        IosSettingsSection(header = "SEARCH ON THIS PHONE", cardColor = cardColor) {
+            IosSwitchRow(
+                icon = Icons.Rounded.Person,
+                iconTint = IosBlue,
+                title = "Contacts",
+                subtitle = "Names, nicknames, numbers and notes",
+                checked = contacts,
+                onCheckedChange = { contacts = it; prefs.contacts = it; changed() }
+            )
             IosSectionDivider()
-            IosDisclosureRow(
-                icon = Icons.Rounded.Search,
+            IosSwitchRow(
+                icon = Icons.Rounded.Image,
                 iconTint = IosOrange,
-                title = "Allow access to all files",
-                valueText = "Needed for PDFs & docs",
+                title = "Photos",
+                subtitle = "Finds what\u2019s in your pictures and when they were taken",
+                checked = photos,
+                onCheckedChange = { photos = it; prefs.photos = it; changed() }
+            )
+            IosSectionDivider()
+            IosSwitchRow(
+                icon = Icons.Rounded.Description,
+                iconTint = IosBlue,
+                title = "Files & Screenshots",
+                subtitle = "Documents, downloads, media and the text inside them",
+                checked = files,
+                onCheckedChange = { files = it; prefs.files = it; changed() }
+            )
+            IosSectionDivider()
+            IosSwitchRow(
+                icon = Icons.Rounded.Event,
+                iconTint = IosRed,
+                title = "Calendar",
+                subtitle = "Events from two weeks ago to six months ahead",
+                checked = calendar,
+                onCheckedChange = { calendar = it; prefs.calendar = it; changed() }
+            )
+            IosSectionDivider()
+            IosSwitchRow(
+                icon = Icons.Rounded.AutoAwesome,
+                iconTint = IosPurple,
+                title = "Search by meaning",
+                subtitle = if (services.engine.isNeuralLoaded) "Runs a small language model on this phone" else "Built-in word-meaning matching",
+                checked = semantic,
+                onCheckedChange = { semantic = it; prefs.semantic = it }
+            )
+            IosSectionDivider()
+            IosSwitchRow(
+                icon = Icons.Rounded.TextFields,
+                iconTint = IosGreen,
+                title = "Read text in screenshots & scanned PDFs",
+                subtitle = "On-device OCR, runs while charging or idle",
+                checked = ocr,
+                onCheckedChange = { ocr = it; prefs.ocr = it; com.example.search.index.IndexScheduler.requestDeep(context) }
+            )
+            IosSectionDivider()
+            IosSwitchRow(
+                icon = Icons.Rounded.Public,
+                iconTint = IosOrange,
+                title = "Web suggestions",
+                subtitle = "Sends what you type to Google to suggest searches",
+                checked = web,
+                onCheckedChange = { web = it; prefs.webSuggestions = it }
+            )
+            if ((files || photos) && !allFiles && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                IosSectionDivider()
+                IosDisclosureRow(
+                    icon = Icons.Rounded.Folder,
+                    iconTint = IosOrange,
+                    title = "Allow access to all files",
+                    valueText = "Needed for PDFs & docs",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                    .setData(android.net.Uri.parse("package:" + context.packageName))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                )
+            }
+        }
+
+        IosSettingsSection(header = "GOOGLE PHOTOS", cardColor = cardColor) {
+            IosDisclosureRow(
+                icon = Icons.Rounded.Image,
+                iconTint = IosOrange,
+                title = "Open Google Photos",
+                valueText = "Search there",
                 onClick = {
                     runCatching {
-                        context.startActivity(
-                            android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                                .setData(android.net.Uri.parse("package:" + context.packageName))
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
+                        val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.photos")
+                            ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://photos.google.com"))
+                        context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                    allFiles = com.example.search.SearchPermissions.allFilesAccess()
                 }
+            )
+        }
+        Text(
+            text = "Google no longer lets other apps search your Google Photos library, so Spotlight reads the photos on this phone itself " +
+                "(what\u2019s in them and when they were taken) and offers a \u201CSearch Google Photos\u201D shortcut for everything in the cloud.",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+            color = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun IndexProgressCard(status: com.example.search.IndexStatus, onIndexNow: () -> Unit, onStop: () -> Unit) {
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = status.overall.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(500),
+        label = "indexProgress"
+    )
+    val done = status.overall >= 0.999f && !status.running
+    val headline = when {
+        status.running -> status.phase.ifBlank { "Indexing" } + "\u2026"
+        done -> "Everything is searchable"
+        status.total == 0 -> "Nothing indexed yet"
+        else -> "Paused \u2022 tap Index Now to continue"
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "${(progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 34.sp, fontWeight = FontWeight.SemiBold),
+                    color = Color.White
+                )
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp),
+                    color = Color.White.copy(alpha = 0.65f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (status.running) Color.White.copy(alpha = 0.16f) else IosBlue)
+                    .clickable { if (status.running) onStop() else onIndexNow() }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (status.running) "Stop" else if (done) "Re-index" else "Index Now",
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            color = if (done) IosGreen else IosBlue,
+            trackColor = Color.White.copy(alpha = 0.14f)
+        )
+        val c = status.counts
+        fun n(key: String) = c[key] ?: 0
+        val parts = listOf(
+            "Photos" to n("photo"), "Files" to n("file"), "Screenshots" to n("screenshot"),
+            "Contacts" to n("contact"), "Events" to n("event"), "Apps" to n("app")
+        ).filter { it.second > 0 }
+        if (parts.isNotEmpty()) {
+            Text(
+                text = parts.joinToString("  \u2022  ") { "${it.first} ${"%,d".format(it.second)}" },
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.6f)
+            )
+        }
+        if (status.total > 0) {
+            Text(
+                text = "${"%,d".format(status.understood)} of ${"%,d".format(status.total)} items understood" +
+                    if (status.pendingReading > 0) " \u2022 ${"%,d".format(status.pendingReading)} waiting to be read" else "",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.45f)
             )
         }
     }

@@ -17,6 +17,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,6 +140,7 @@ import com.example.search.ResultType
 import com.example.search.SearchAction
 import com.example.search.SearchResult
 import com.example.search.SmsOutcome
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -369,7 +372,7 @@ internal fun ResultPicture(result: SearchResult, apps: Map<String, InstalledApp>
 
         ResultType.EVENT -> DateBadge(QuickActions.eventStart(result), size)
 
-        ResultType.FILE, ResultType.SCREENSHOT -> {
+        ResultType.FILE, ResultType.SCREENSHOT, ResultType.PHOTO -> {
             val ctx = LocalContext.current
             val uriAction = result.action as? SearchAction.OpenUri
             val thumb by produceState<ImageBitmap?>(null, uriAction?.uri) {
@@ -381,8 +384,8 @@ internal fun ResultPicture(result: SearchResult, apps: Map<String, InstalledApp>
                     bitmap = t, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(size).clip(RoundedCornerShape(corner))
                 )
-            } else if (result.type == ResultType.SCREENSHOT) {
-                GlyphBadge(Icons.Rounded.Image, Color(0xFFBF5AF2), size)
+            } else if (result.type == ResultType.SCREENSHOT || result.type == ResultType.PHOTO) {
+                GlyphBadge(Icons.Rounded.Image, if (result.type == ResultType.PHOTO) Color(0xFFFF9F0A) else Color(0xFFBF5AF2), size)
             } else {
                 val (label, tint) = extensionBadge(result.title)
                 Box(
@@ -448,6 +451,7 @@ private fun iconFor(kind: QuickKind): ImageVector = when (kind) {
     QuickKind.NAVIGATE -> Icons.Rounded.NearMe
     QuickKind.INFO -> Icons.Rounded.Info
     QuickKind.UNINSTALL -> Icons.Rounded.Delete
+    QuickKind.GOOGLE_PHOTOS -> Icons.Rounded.Image
 }
 
 @Composable
@@ -714,9 +718,14 @@ fun LazyListScope.searchInstantSection(results: List<SearchResult>, panel: Searc
     }
 }
 
+private val photoIntentWords = setOf("photo", "photos", "picture", "pictures", "pic", "pics", "image", "images", "selfie", "selfies")
+
+private fun looksLikePhotoQuery(q: String): Boolean = q.lowercase().split(Regex("\\s+")).any { it in photoIntentWords }
+
 /** Everything except apps (those are in the app pod) and instant answers: one card per kind, top 3 plus a "more" arrow. */
 fun LazyListScope.searchEngineSections(
     results: List<SearchResult>,
+    query: String,
     apps: Map<String, InstalledApp>,
     panel: SearchPanelState,
     cb: SearchResultCallbacks
@@ -724,8 +733,14 @@ fun LazyListScope.searchEngineSections(
     val grouped = results
         .filter { it.type != ResultType.APP && it.type != ResultType.INSTANT }
         .groupBy { it.type }
+    val photoIntent = looksLikePhotoQuery(query)
     for (type in ResultType.entries.sortedBy { it.order }) {
-        val rows = grouped[type] ?: continue
+        val rows = grouped[type].orEmpty()
+        if (type == ResultType.PHOTO) {
+            if (rows.isEmpty() && !photoIntent) continue
+            item(key = "engine_PHOTO") { PhotosCard(rows, query, panel, cb) }
+            continue
+        }
         if (rows.isEmpty()) continue
         item(key = "engine_${type.name}") {
             if (type == ResultType.CONTACT) {
@@ -745,6 +760,119 @@ fun LazyListScope.searchEngineSections(
                         MoreRow(expanded, rows.size - COLLAPSED_COUNT) { panel.toggle(type) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoThumb(result: SearchResult, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val uriAction = result.action as? SearchAction.OpenUri
+    val thumb by produceState<ImageBitmap?>(null, uriAction?.uri) {
+        value = if (uriAction == null) null else SearchImages.fileThumb(ctx, uriAction.uri, uriAction.mime ?: "image/*")?.asImageBitmap()
+    }
+    Box(modifier = modifier.background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+        val t = thumb
+        if (t != null) {
+            Image(bitmap = t, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** Photos as a grid of thumbnails (what is in them and when they were taken), with a hand-off to Google Photos search. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PhotosCard(photos: List<SearchResult>, query: String, panel: SearchPanelState, cb: SearchResultCallbacks) {
+    val haptic = LocalHapticFeedback.current
+    val expanded = panel.expanded[ResultType.PHOTO] == true
+    val shown = if (expanded) photos else photos.take(COLLAPSED_COUNT)
+    val cells: List<SearchResult?> = buildList {
+        addAll(shown)
+        if (photos.size > COLLAPSED_COUNT) add(null)
+    }
+    val held = photos.firstOrNull { it.id == panel.heldId }
+    val q = query.trim()
+    val googleLink = remember(q) {
+        SearchResult(
+            id = "gphotos:$q", type = ResultType.PHOTO, title = "Search Google Photos", subtitle = "",
+            action = SearchAction.WebUrl("https://photos.google.com/search/" + URLEncoder.encode(q, "UTF-8").replace("+", "%20")),
+            score = 0f
+        )
+    }
+    val shape = RoundedCornerShape(14.dp)
+
+    SpotlightSectionCard(title = ResultType.PHOTO.label) {
+        if (photos.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                cells.chunked(4).forEach { rowCells ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowCells.forEach { c ->
+                            if (c == null) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f).aspectRatio(1f).clip(shape)
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .clickable { panel.toggle(ResultType.PHOTO) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        if (expanded) "Less" else "+${photos.size - COLLAPSED_COUNT}",
+                                        color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            } else {
+                                val isHeld = panel.heldId == c.id
+                                PhotoThumb(
+                                    c,
+                                    Modifier
+                                        .weight(1f).aspectRatio(1f).clip(shape)
+                                        .then(if (isHeld) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                                        .combinedClickable(
+                                            onClick = { cb.onOpen(c) },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                panel.hold(c.id)
+                                            }
+                                        )
+                                )
+                            }
+                        }
+                        repeat(4 - rowCells.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            if (held != null) {
+                val transition = remember(held.id) { MutableTransitionState(false).apply { targetState = true } }
+                AnimatedVisibility(visibleState = transition, enter = expandVertically() + fadeIn()) {
+                    QuickPanel(held, panel, cb, headline = held.title + " \u2022 " + held.subtitle)
+                }
+            }
+            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+        }
+        if (q.length >= 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { cb.onOpen(googleLink) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlyphBadge(Icons.Rounded.Image, Color(0xFFFF9F0A), 34.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Search Google Photos", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), color = Color.White)
+                    Text(
+                        "\u201C$q\u201D in the Photos app",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
             }
         }
     }

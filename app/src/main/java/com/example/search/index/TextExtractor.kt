@@ -32,6 +32,7 @@ class TextExtractor(private val context: Context) {
         val ext = name.substringAfterLast('.', "").lowercase()
         return try {
             when {
+                type == "photo" -> labelPhoto(Uri.parse(uri))
                 type == "screenshot" -> if (ocr) ocrImage(Uri.parse(uri)) else ""
                 ext == "pdf" || mime == "application/pdf" -> pdf(Uri.parse(uri), ocr)
                 ext == "docx" -> docx(Uri.parse(uri))
@@ -103,6 +104,48 @@ class TextExtractor(private val context: Context) {
         return sb.toString()
     }
 
+    private val labeler by lazy {
+        try {
+            com.google.mlkit.vision.label.ImageLabeling.getClient(
+                com.google.mlkit.vision.label.defaults.ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build()
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** "Beach, Sky, Sunset": what the picture shows, from the on-device image labeler. */
+    private suspend fun labelPhoto(uri: Uri): String {
+        val l = labeler ?: return ""
+        val bmp = decode(uri, 640) ?: return ""
+        return try {
+            suspendCancellableCoroutine<String> { cont ->
+                try {
+                    l.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bmp, 0))
+                        .addOnSuccessListener { labels ->
+                            if (cont.isActive) cont.resume(labels.sortedByDescending { it.confidence }.take(8).joinToString(", ") { it.text })
+                        }
+                        .addOnFailureListener { if (cont.isActive) cont.resume("") }
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume("")
+                }
+            }
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    private fun decode(uri: Uri, maxSide: Int): Bitmap? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (opts.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        return context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }
+
     private suspend fun ocrImage(uri: Uri): String {
         if (recognizer == null) return ""
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -129,6 +172,7 @@ class TextExtractor(private val context: Context) {
 
     fun close() {
         try { recognizer?.close() } catch (_: Throwable) {}
+        try { labeler?.close() } catch (_: Throwable) {}
     }
 
     companion object { const val MAX_CHARS = 6000 }

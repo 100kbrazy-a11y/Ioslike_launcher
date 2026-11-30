@@ -78,6 +78,8 @@ data class FrecencyEntry(
 
 data class KeyStamp(val itemKey: String, val stamp: Long)
 
+data class TypeCount(val type: String, val n: Int)
+
 @Dao
 interface ItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -103,18 +105,34 @@ interface ItemDao {
 
     @Query(
         "SELECT items.* FROM items JOIN items_fts ON items.rowid = items_fts.rowid " +
-            "WHERE items_fts MATCH :match AND items.type != 'app' LIMIT :limit"
+            "WHERE items_fts MATCH :match AND items.type NOT IN ('app','photo') LIMIT :limit"
     )
     suspend fun search(match: String, limit: Int): List<IndexedItem>
 
-    @Query("SELECT * FROM items WHERE deep = 0 AND type IN ('file','screenshot') ORDER BY stamp DESC LIMIT :limit")
+    @Query("SELECT * FROM items WHERE deep = 0 AND type IN ('file','screenshot','photo') ORDER BY stamp DESC LIMIT :limit")
     suspend fun pendingDeep(limit: Int): List<IndexedItem>
 
-    @Query("SELECT COUNT(*) FROM items WHERE deep = 0 AND type IN ('file','screenshot')")
+    @Query("SELECT COUNT(*) FROM items WHERE deep = 0 AND type IN ('file','screenshot','photo')")
     suspend fun pendingDeepCount(): Int
 
     @Query("SELECT COUNT(*) FROM items")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM items WHERE type IN ('file','screenshot','photo')")
+    suspend fun deepTotal(): Int
+
+    @Query("SELECT type, COUNT(*) AS n FROM items GROUP BY type")
+    suspend fun countByType(): List<TypeCount>
+
+    @Query(
+        "SELECT items.* FROM items JOIN items_fts ON items.rowid = items_fts.rowid " +
+            "WHERE items_fts MATCH :match AND items.type = 'photo' AND items.stamp BETWEEN :from AND :to " +
+            "ORDER BY items.stamp DESC LIMIT :limit"
+    )
+    suspend fun searchPhotos(match: String, from: Long, to: Long, limit: Int): List<IndexedItem>
+
+    @Query("SELECT * FROM items WHERE type = 'photo' AND stamp BETWEEN :from AND :to ORDER BY stamp DESC LIMIT :limit")
+    suspend fun photosBetween(from: Long, to: Long, limit: Int): List<IndexedItem>
 
     @Query(
         "SELECT i.* FROM items i LEFT JOIN embeddings e ON e.itemKey = i.itemKey AND e.engine = :engine " +
@@ -130,6 +148,9 @@ interface EmbeddingDao {
 
     @Query("SELECT * FROM embeddings WHERE engine = :engine LIMIT :limit OFFSET :offset")
     suspend fun page(engine: String, limit: Int, offset: Int): List<ItemEmbedding>
+
+    @Query("SELECT COUNT(*) FROM embeddings WHERE engine = :engine")
+    suspend fun countForEngine(engine: String): Int
 
     @Query("DELETE FROM embeddings WHERE itemKey NOT IN (SELECT itemKey FROM items)")
     suspend fun deleteOrphans()

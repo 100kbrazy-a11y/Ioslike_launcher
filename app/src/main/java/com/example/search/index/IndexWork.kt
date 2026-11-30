@@ -27,31 +27,11 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         return try {
             val s = SearchServices.get(applicationContext)
             s.ensureLoaded()
-            val db = s.db
-            var changed = false
-            try { if (s.contactsIndexer.sync()) { changed = true; s.indexedProvider.invalidate() } } catch (_: Exception) {}
-            try { if (s.calendarIndexer.sync()) changed = true } catch (_: Exception) {}
-            try { if (s.filesIndexer.sync()) changed = true } catch (_: Exception) {}
-
-            val deadline = SystemClock.elapsedRealtime() + if (mode == MODE_DEEP) 6 * 60_000L else 25_000L
-            var needMore = false
-
-            if (mode == MODE_DEEP) {
-                s.deepIndexer.run(400, deadline)
-                needMore = db.items().pendingDeepCount() > 0
-            }
-
-            // embed what is waiting (names first; document text was added by the deep pass above)
-            val perBatch = if (mode == MODE_DEEP) 300 else 120
-            while (SystemClock.elapsedRealtime() < deadline) {
-                val n = s.semantic.embedPending(perBatch)
-                if (n == 0) break
-                if (mode != MODE_DEEP) { needMore = n >= perBatch; break }
-            }
-            if (mode == MODE_QUICK && (changed || needMore)) IndexScheduler.requestDeep(applicationContext)
-            if (mode == MODE_DEEP && (needMore || db.items().needingEmbedding(s.engine.name, 1).isNotEmpty())) {
-                IndexScheduler.requestDeep(applicationContext, delayMinutes = 2, chain = true)
-            }
+            val full = mode == MODE_DEEP
+            val work = s.runIndexPass(full, SystemClock.elapsedRealtime() + if (full) 6 * 60_000L else 25_000L)
+            val st = s.status.value
+            if (full && work > 0 && (st.overall < 0.999f)) IndexScheduler.requestDeep(applicationContext, delayMinutes = 2, chain = true)
+            if (!full && work > 0 && st.overall < 0.999f) IndexScheduler.requestDeep(applicationContext)
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

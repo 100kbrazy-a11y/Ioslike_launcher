@@ -29,6 +29,10 @@ class SearchPrefs(context: Context) {
         get() = sp.getBoolean("files", true)
         set(v) = put("files", v)
 
+    var photos: Boolean
+        get() = sp.getBoolean("photos", true)
+        set(v) = put("photos", v)
+
     var calendar: Boolean
         get() = sp.getBoolean("calendar", true)
         set(v) = put("calendar", v)
