@@ -270,13 +270,35 @@ fun SpotlightSearchOverlay(
             showMoreApps = showMoreApps
         )
     }
-    val panel = remember(query) { SearchPanelState() }
+    val panel = remember { SearchPanelState() }
+    androidx.compose.runtime.LaunchedEffect(query) { panel.resetForQuery() }
     val resultCallbacks = remember(onOpenSearchResult, onQuickAction, onSendSms, onRequestSmsPermission, onSmsFallback) {
         SearchResultCallbacks(onOpenSearchResult, onQuickAction, onSendSms, onRequestSmsPermission, onSmsFallback)
     }
     val appsByPackage = remember(state.allApps) { state.allApps.distinctBy { it.packageName }.associateBy { it.packageName } }
     val engineReady = query.isNotEmpty() && searchResultsQuery.trim() == query
-    val engineResults = if (engineReady) searchResults else emptyList()
+    var lastReadyResults by remember { androidx.compose.runtime.mutableStateOf<List<com.example.search.SearchResult>>(emptyList()) }
+    if (engineReady) lastReadyResults = searchResults
+    if (query.isEmpty() && lastReadyResults.isNotEmpty()) lastReadyResults = emptyList()
+    val engineResults = if (engineReady) searchResults else lastReadyResults
+    val appsByKey = remember(state.allApps) { state.allApps.associateBy { it.appKey } }
+    val legacyData = remember(
+        filterResult.matchingKeepNotes, filterResult.showKeepKeywordActions, filterResult.matchingFiles,
+        filterResult.showFilesKeywordActions, filterResult.showScanAction, onSearchKeepNotes, onCreateKeepNote, onOpenFile, onScanDocument, onSearchWeb
+    ) {
+        LegacySearchData(
+            keepNotes = filterResult.matchingKeepNotes,
+            showKeepActions = filterResult.showKeepKeywordActions,
+            files = filterResult.matchingFiles,
+            showFilesActions = filterResult.showFilesKeywordActions,
+            showScan = filterResult.showScanAction,
+            onSearchKeepNotes = onSearchKeepNotes,
+            onCreateKeepNote = onCreateKeepNote,
+            onOpenFile = onOpenFile,
+            onScanDocument = onScanDocument,
+            onSearchWeb = onSearchWeb
+        )
+    }
     val engineApps = remember(engineResults, state.allApps) {
         if (!engineReady) null else {
             val byKey = state.allApps.associateBy { it.appKey }
@@ -411,12 +433,20 @@ fun SpotlightSearchOverlay(
                 contentPadding = PaddingValues(top = 14.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 0. Calculator / conversion / link / phone answers from the search engine
-                searchInstantSection(engineResults, panel, resultCallbacks)
+                // 0. Compact grouped answer: one top result, then tiles for only the groups that apply
+                if (query.isNotEmpty()) {
+                    item(key = "engine_groups") {
+                        SearchGroupsUi(
+                            results = engineResults, query = query,
+                            appsByKey = appsByKey, appsByPackage = appsByPackage,
+                            panel = panel, cb = resultCallbacks, legacy = legacyData
+                        )
+                    }
+                }
 
                 // 1. Suggestions Header + 4-Column Frosted Glass Pod
                 // Shown when empty (Suggestions) or when matching apps exist (Top Hit Apps)
-                if (query.isEmpty() || suggestedOrFilteredApps.isNotEmpty()) {
+                if (query.isEmpty()) {
                     item {
                         Column(
                             modifier = Modifier
@@ -521,157 +551,6 @@ fun SpotlightSearchOverlay(
 
                 // 1b. Permission prompt (empty screen) and the engine's shortcut / settings / contact / calendar / file / web sections
                 searchAccessPrompt(visible = query.isEmpty() && showSearchAccessPrompt, onAllow = onAllowSearchAccess)
-                searchEngineSections(engineResults, query, appsByPackage, panel, resultCallbacks)
-
-                // 2. Contextual Scan Document Action (only shown when typed query applies to scanning/documents)
-                if (filterResult.showScanAction) {
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .testTag("spotlight_scan_action")
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {}
-                                )
-                        ) {
-                            SpotlightShortcutActionRow(
-                                badgeColor = Color(0xFF38BDF8),
-                                badgeIcon = Icons.Rounded.Folder,
-                                title = "Scan Document",
-                                trailingIcon = Icons.Rounded.CropFree,
-                                onClick = onScanDocument
-                            )
-                        }
-                    }
-                }
-
-                // 3. Keep Notes Search Section (only when notes match query or query targets Keep/Notes)
-                if (matchingKeepNotes.isNotEmpty() || filterResult.showKeepKeywordActions) {
-                    item {
-                        SpotlightSectionCard(
-                            title = if (matchingKeepNotes.isNotEmpty()) {
-                                "Keep Notes (${matchingKeepNotes.size})"
-                            } else {
-                                "Keep Notes"
-                            }
-                        ) {
-                            matchingKeepNotes.forEachIndexed { idx, note ->
-                                SpotlightResultItemRow(
-                                    icon = Icons.Rounded.Lightbulb,
-                                    iconBg = Color(0xFFF59E0B),
-                                    title = note.title,
-                                    subtitle = "${note.content} • ${note.updatedLabel}",
-                                    trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    onClick = { onSearchKeepNotes(query.ifBlank { note.title }) }
-                                )
-                                if (idx < matchingKeepNotes.lastIndex || filterResult.showKeepKeywordActions) {
-                                    HorizontalDivider(
-                                        color = Color.White.copy(alpha = 0.10f),
-                                        thickness = 0.5.dp,
-                                        modifier = Modifier.padding(start = 52.dp)
-                                    )
-                                }
-                            }
-
-                            if (filterResult.showKeepKeywordActions) {
-                                SpotlightResultItemRow(
-                                    icon = Icons.Rounded.Search,
-                                    iconBg = IslandAmber,
-                                    title = "Search \"$query\" in Keep Notes",
-                                    subtitle = "Open Google Keep Notes search",
-                                    trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    onClick = { onSearchKeepNotes(query) }
-                                )
-                                HorizontalDivider(
-                                    color = Color.White.copy(alpha = 0.10f),
-                                    thickness = 0.5.dp,
-                                    modifier = Modifier.padding(start = 52.dp)
-                                )
-                                SpotlightResultItemRow(
-                                    icon = Icons.AutoMirrored.Rounded.NoteAdd,
-                                    iconBg = Color(0xFF10B981),
-                                    title = "Save \"$query\" to Keep Notes",
-                                    subtitle = "Create a new Keep Note and open Keep",
-                                    trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    onClick = { onCreateKeepNote(query) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 4. Files & On-Device Documents Search Section (only when files match query or query targets Files)
-                if (matchingFiles.isNotEmpty() || filterResult.showFilesKeywordActions) {
-                    item {
-                        SpotlightSectionCard(
-                            title = if (matchingFiles.isNotEmpty()) {
-                                "Files (${matchingFiles.size})"
-                            } else {
-                                "Files & Documents"
-                            }
-                        ) {
-                            matchingFiles.forEachIndexed { idx, fileItem ->
-                                SpotlightResultItemRow(
-                                    icon = Icons.Rounded.Description,
-                                    iconBg = Color(0xFF38BDF8),
-                                    title = fileItem.name,
-                                    subtitle = "${fileItem.folderLabel} • ${fileItem.sizeLabel}",
-                                    trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    onClick = { onOpenFile(fileItem) }
-                                )
-                                if (idx < matchingFiles.lastIndex || filterResult.showFilesKeywordActions) {
-                                    HorizontalDivider(
-                                        color = Color.White.copy(alpha = 0.10f),
-                                        thickness = 0.5.dp,
-                                        modifier = Modifier.padding(start = 52.dp)
-                                    )
-                                }
-                            }
-
-                            if (filterResult.showFilesKeywordActions) {
-                                SpotlightResultItemRow(
-                                    icon = Icons.Rounded.Folder,
-                                    iconBg = Color(0xFF0284C7),
-                                    title = "Browse \"$query\" in Files",
-                                    subtitle = "Open system Files & Document Picker",
-                                    trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    onClick = { onOpenFile(null) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 5. Web Search Fallback (shown when no local items match or query targets the web)
-                if (showWebFallbackNow) {
-                    item {
-                        SpotlightSectionCard(title = "Web Search • Default Browser") {
-                            SpotlightResultItemRow(
-                                icon = Icons.Rounded.Language,
-                                iconBg = IslandBlue,
-                                title = "Search Web for \"$query\"",
-                                subtitle = "Opens in your default browser",
-                                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                onClick = { onSearchWeb(query) }
-                            )
-                            HorizontalDivider(
-                                color = Color.White.copy(alpha = 0.10f),
-                                thickness = 0.5.dp,
-                                modifier = Modifier.padding(start = 52.dp)
-                            )
-                            SpotlightResultItemRow(
-                                icon = Icons.Rounded.Search,
-                                iconBg = IslandCyan,
-                                title = "$query news & updates",
-                                subtitle = "Google Search • Default Browser",
-                                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                onClick = { onSearchWeb("$query news") }
-                            )
-                        }
-                    }
-                }
             }
 
             // Reserved bottom space where the single UnifiedMorphingSearchPill docks

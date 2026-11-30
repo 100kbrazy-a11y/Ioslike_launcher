@@ -15,6 +15,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -158,6 +163,20 @@ class SearchPanelState {
     var heldId by mutableStateOf<String?>(null)
     var composing by mutableStateOf(false)
     val expanded = mutableStateMapOf<ResultType, Boolean>()
+    /** which group tile is open (kept while typing); userClosed stops a lone group from re-opening itself */
+    var selectedGroup by mutableStateOf<String?>(null)
+    var userClosed by mutableStateOf(false)
+
+    fun resetForQuery() {
+        heldId = null
+        composing = false
+        expanded.clear()
+    }
+
+    fun selectGroup(key: String) {
+        clearHold()
+        if (selectedGroup == key) { selectedGroup = null; userClosed = true } else { selectedGroup = key; userClosed = false }
+    }
 
     fun hold(id: String) {
         composing = false
@@ -588,7 +607,8 @@ private fun ResultRow(
     apps: Map<String, InstalledApp>,
     panel: SearchPanelState,
     cb: SearchResultCallbacks,
-    subtitle: String
+    subtitle: String,
+    big: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val held = panel.heldId == result.id
@@ -607,11 +627,11 @@ private fun ResultRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ResultPicture(result, apps, 40.dp)
+            ResultPicture(result, apps, if (big) 54.dp else 40.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     result.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = if (big) 19.sp else 15.sp, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal),
                     color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle.isNotBlank()) {
@@ -660,106 +680,126 @@ private fun subtitleOf(r: SearchResult): String =
 
 private const val COLLAPSED_COUNT = 3
 
-/** Calculator answers, conversions, links and phone numbers: shown first, big; hold for copy / share. */
-@OptIn(ExperimentalFoundationApi::class)
-fun LazyListScope.searchInstantSection(results: List<SearchResult>, panel: SearchPanelState, cb: SearchResultCallbacks) {
-    val instant = results.filter { it.type == ResultType.INSTANT }
-    if (instant.isEmpty()) return
-    item(key = "engine_instant") {
-        val haptic = LocalHapticFeedback.current
-        SpotlightSectionCard(title = ResultType.INSTANT.label) {
-            instant.forEachIndexed { idx, r ->
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { cb.onOpen(r) },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    panel.hold(r.id)
-                                }
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                r.title,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold),
-                                color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    r.subtitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp),
-                                    color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Text(
-                                    when (r.badge) { "url" -> "Open"; "phone" -> "Call"; else -> "Tap to copy" },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                    color = Color.White.copy(alpha = 0.42f)
-                                )
-                            }
-                        }
-                        ResultPicture(r, emptyMap(), 38.dp)
-                    }
-                    AnimatedVisibility(visible = panel.heldId == r.id, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        QuickPanel(r, panel, cb)
-                    }
-                }
-                if (idx < instant.lastIndex) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
-                }
-            }
-        }
-    }
-}
-
 private val photoIntentWords = setOf("photo", "photos", "picture", "pictures", "pic", "pics", "image", "images", "selfie", "selfies")
 
 private fun looksLikePhotoQuery(q: String): Boolean = q.lowercase().split(Regex("\\s+")).any { it in photoIntentWords }
 
-/** Everything except apps (those are in the app pod) and instant answers: one card per kind, top 3 plus a "more" arrow. */
-fun LazyListScope.searchEngineSections(
-    results: List<SearchResult>,
-    query: String,
-    apps: Map<String, InstalledApp>,
-    panel: SearchPanelState,
-    cb: SearchResultCallbacks
-) {
-    val grouped = results
-        .filter { it.type != ResultType.APP && it.type != ResultType.INSTANT }
-        .groupBy { it.type }
-    val photoIntent = looksLikePhotoQuery(query)
-    for (type in ResultType.entries.sortedBy { it.order }) {
-        val rows = grouped[type].orEmpty()
-        if (type == ResultType.PHOTO) {
-            if (rows.isEmpty() && !photoIntent) continue
-            item(key = "engine_PHOTO") { PhotosCard(rows, query, panel, cb) }
-            continue
+/** Things only the old (pre-engine) Spotlight knew about: Keep notes, the Files shortcut, document scanning, web search. */
+class LegacySearchData(
+    val keepNotes: List<com.example.model.KeepNoteItem>,
+    val showKeepActions: Boolean,
+    val files: List<com.example.model.DeviceFileItem>,
+    val showFilesActions: Boolean,
+    val showScan: Boolean,
+    val onSearchKeepNotes: (String) -> Unit,
+    val onCreateKeepNote: (String) -> Unit,
+    val onOpenFile: (com.example.model.DeviceFileItem?) -> Unit,
+    val onScanDocument: () -> Unit,
+    val onSearchWeb: (String) -> Unit
+)
+
+private class GroupDef(
+    val key: String,
+    val label: String,
+    val count: Int,
+    val picture: @Composable () -> Unit,
+    val content: @Composable () -> Unit
+)
+
+@Composable
+private fun GlassCard(corner: Dp = 24.dp, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = {})) {
+        QweaLiquidGlassBackground(shape = RoundedCornerShape(corner), highContrast = false, useModalBackdrop = true)
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun HeldPanel(held: SearchResult?, panel: SearchPanelState, cb: SearchResultCallbacks, headline: String?) {
+    if (held == null) return
+    val transition = remember(held.id) { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(visibleState = transition, enter = expandVertically() + fadeIn()) {
+        QuickPanel(held, panel, cb, headline = headline)
+    }
+}
+
+@Composable
+private fun GroupTile(group: GroupDef, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val rotation by androidx.compose.animation.core.animateFloatAsState(if (selected) 180f else 0f, label = "groupChevron")
+    val shape = RoundedCornerShape(20.dp)
+    Box(modifier = modifier.clip(shape).clickable(onClick = onClick)) {
+        QweaLiquidGlassBackground(shape = shape, highContrast = false, useModalBackdrop = true)
+        if (selected) {
+            Box(modifier = Modifier.matchParentSize().background(Color.White.copy(alpha = 0.13f), shape).border(1.dp, Color.White.copy(alpha = 0.38f), shape))
         }
-        if (rows.isEmpty()) continue
-        item(key = "engine_${type.name}") {
-            if (type == ResultType.CONTACT) {
-                ContactsCard(rows, panel, cb)
-            } else {
-                val expanded = panel.expanded[type] == true
-                val shown = if (expanded) rows else rows.take(COLLAPSED_COUNT)
-                SpotlightSectionCard(title = type.label) {
-                    shown.forEachIndexed { idx, r ->
-                        ResultRow(r, apps, panel, cb, subtitleOf(r))
-                        if (idx < shown.lastIndex) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 66.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 11.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) { group.picture() }
+            Text(group.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                if (group.count > 0) "${group.count}" else " ",
+                color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 12.sp
+            )
+            Icon(
+                Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InstantCard(instant: List<SearchResult>, panel: SearchPanelState, cb: SearchResultCallbacks) {
+    val haptic = LocalHapticFeedback.current
+    GlassCard {
+        instant.forEachIndexed { idx, r ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = { cb.onOpen(r) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                panel.hold(r.id)
+                            }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            r.title,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold),
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                r.subtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp),
+                                color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                when (r.badge) { "url" -> "Open"; "phone" -> "Call"; else -> "Tap to copy" },
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.42f)
+                            )
                         }
                     }
-                    if (rows.size > COLLAPSED_COUNT) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
-                        MoreRow(expanded, rows.size - COLLAPSED_COUNT) { panel.toggle(type) }
-                    }
+                    ResultPicture(r, emptyMap(), 38.dp)
                 }
+                AnimatedVisibility(visible = panel.heldId == r.id, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    QuickPanel(r, panel, cb)
+                }
+            }
+            if (idx < instant.lastIndex) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
             }
         }
     }
@@ -782,17 +822,114 @@ private fun PhotoThumb(result: SearchResult, modifier: Modifier) {
     }
 }
 
-/** Photos as a grid of thumbnails (what is in them and when they were taken), with a hand-off to Google Photos search. */
+private const val ROWS_COLLAPSED = 4
+private const val GRID_COLLAPSED = 8
+
+/** Rows with "N more" under them; used by every group that is a plain list. */
+@Composable
+private fun RowsContent(
+    type: ResultType,
+    rows: List<SearchResult>,
+    apps: Map<String, InstalledApp>,
+    panel: SearchPanelState,
+    cb: SearchResultCallbacks,
+    leading: @Composable () -> Unit = {},
+    extra: @Composable () -> Unit = {}
+) {
+    val expanded = panel.expanded[type] == true
+    val shown = if (expanded) rows else rows.take(ROWS_COLLAPSED)
+    leading()
+    shown.forEachIndexed { idx, r ->
+        ResultRow(r, apps, panel, cb, subtitleOf(r))
+        if (idx < shown.lastIndex || rows.size > ROWS_COLLAPSED) {
+            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 66.dp))
+        }
+    }
+    if (rows.size > ROWS_COLLAPSED) MoreRow(expanded, rows.size - ROWS_COLLAPSED) { panel.toggle(type) }
+    extra()
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PhotosCard(photos: List<SearchResult>, query: String, panel: SearchPanelState, cb: SearchResultCallbacks) {
+private fun AppsContent(
+    rows: List<SearchResult>,
+    appsByKey: Map<String, InstalledApp>,
+    panel: SearchPanelState,
+    cb: SearchResultCallbacks
+) {
+    val expanded = panel.expanded[ResultType.APP] == true
+    val shown = if (expanded) rows else rows.take(GRID_COLLAPSED)
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        shown.chunked(4).forEach { rowItems ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+                rowItems.forEachIndexed { idx, r ->
+                    val app = (r.action as? SearchAction.LaunchApp)?.appKey?.let { appsByKey[it] }
+                    if (app != null) {
+                        AppShortcutTile(
+                            app = app, index = idx, isJiggleMode = false, iconSize = 58.dp,
+                            onClick = { cb.onOpen(r) },
+                            onLongClick = { if (!app.isInternalLauncherApp) panel.hold(r.id) }
+                        )
+                    } else {
+                        Spacer(Modifier.size(58.dp))
+                    }
+                }
+                repeat((4 - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.size(58.dp)) }
+            }
+        }
+    }
+    HeldPanel(rows.firstOrNull { it.id == panel.heldId }, panel, cb, rows.firstOrNull { it.id == panel.heldId }?.title)
+    if (rows.size > GRID_COLLAPSED) MoreRow(expanded, rows.size - GRID_COLLAPSED) { panel.toggle(ResultType.APP) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ContactsContent(rows: List<SearchResult>, panel: SearchPanelState, cb: SearchResultCallbacks) {
+    val haptic = LocalHapticFeedback.current
+    val held = rows.firstOrNull { it.id == panel.heldId }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        rows.take(12).chunked(4).forEach { rowCells ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+                rowCells.forEach { c ->
+                    val isHeld = panel.heldId == c.id
+                    Column(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .combinedClickable(
+                                onClick = { cb.onOpen(c) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    panel.hold(c.id)
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.then(
+                                if (isHeld) Modifier.background(Color.White.copy(alpha = 0.22f), CircleShape).padding(3.dp) else Modifier
+                            )
+                        ) { ContactAvatar(c.title, (c.action as? SearchAction.OpenUri)?.uri, if (isHeld) 50.dp else 56.dp) }
+                        Text(
+                            c.title.trim().substringBefore(' '),
+                            color = Color.White, fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                repeat(4 - rowCells.size) { Spacer(Modifier.width(72.dp)) }
+            }
+        }
+    }
+    HeldPanel(held, panel, cb, held?.let { it.title + (it.extra?.let { n -> " \u2022 $n" } ?: "") })
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PhotosContent(photos: List<SearchResult>, query: String, panel: SearchPanelState, cb: SearchResultCallbacks) {
     val haptic = LocalHapticFeedback.current
     val expanded = panel.expanded[ResultType.PHOTO] == true
-    val shown = if (expanded) photos else photos.take(COLLAPSED_COUNT)
-    val cells: List<SearchResult?> = buildList {
-        addAll(shown)
-        if (photos.size > COLLAPSED_COUNT) add(null)
-    }
+    val shown = if (expanded) photos else photos.take(GRID_COLLAPSED)
     val held = photos.firstOrNull { it.id == panel.heldId }
     val q = query.trim()
     val googleLink = remember(q) {
@@ -803,162 +940,204 @@ private fun PhotosCard(photos: List<SearchResult>, query: String, panel: SearchP
         )
     }
     val shape = RoundedCornerShape(14.dp)
-
-    SpotlightSectionCard(title = ResultType.PHOTO.label) {
-        if (photos.isNotEmpty()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                cells.chunked(4).forEach { rowCells ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        rowCells.forEach { c ->
-                            if (c == null) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f).aspectRatio(1f).clip(shape)
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .clickable { panel.toggle(ResultType.PHOTO) },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)
-                                    )
-                                    Text(
-                                        if (expanded) "Less" else "+${photos.size - COLLAPSED_COUNT}",
-                                        color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            } else {
-                                val isHeld = panel.heldId == c.id
-                                PhotoThumb(
-                                    c,
-                                    Modifier
-                                        .weight(1f).aspectRatio(1f).clip(shape)
-                                        .then(if (isHeld) Modifier.border(2.dp, Color.White, shape) else Modifier)
-                                        .combinedClickable(
-                                            onClick = { cb.onOpen(c) },
-                                            onLongClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                panel.hold(c.id)
-                                            }
-                                        )
-                                )
-                            }
-                        }
-                        repeat(4 - rowCells.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-            if (held != null) {
-                val transition = remember(held.id) { MutableTransitionState(false).apply { targetState = true } }
-                AnimatedVisibility(visibleState = transition, enter = expandVertically() + fadeIn()) {
-                    QuickPanel(held, panel, cb, headline = held.title + " \u2022 " + held.subtitle)
-                }
-            }
-            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
-        }
-        if (q.length >= 2) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { cb.onOpen(googleLink) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                GlyphBadge(Icons.Rounded.Image, Color(0xFFFF9F0A), 34.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Search Google Photos", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), color = Color.White)
-                    Text(
-                        "\u201C$q\u201D in the Photos app",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                        color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
-            }
-        }
-    }
-}
-
-/** Contacts as round pictures with their names underneath; hold one for Call / Message / Chat. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ContactsCard(contacts: List<SearchResult>, panel: SearchPanelState, cb: SearchResultCallbacks) {
-    val haptic = LocalHapticFeedback.current
-    val expanded = panel.expanded[ResultType.CONTACT] == true
-    val shown = if (expanded) contacts else contacts.take(COLLAPSED_COUNT)
-    // a null cell is the round "more / less" button
-    val cells: List<SearchResult?> = buildList {
-        addAll(shown)
-        if (contacts.size > COLLAPSED_COUNT) add(null)
-    }
-    val held = contacts.firstOrNull { it.id == panel.heldId }
-
-    SpotlightSectionCard(title = ResultType.CONTACT.label) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            cells.chunked(4).forEach { rowCells ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+    if (photos.isNotEmpty()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            shown.chunked(4).forEach { rowCells ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     rowCells.forEach { c ->
-                        if (c == null) {
-                            Column(
-                                modifier = Modifier.width(72.dp).clickable { panel.toggle(ResultType.CONTACT) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                                Text(
-                                    if (expanded) "Less" else "${contacts.size - COLLAPSED_COUNT} more",
-                                    color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center
+                        val isHeld = panel.heldId == c.id
+                        PhotoThumb(
+                            c,
+                            Modifier
+                                .weight(1f).aspectRatio(1f).clip(shape)
+                                .then(if (isHeld) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                                .combinedClickable(
+                                    onClick = { cb.onOpen(c) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        panel.hold(c.id)
+                                    }
                                 )
-                            }
-                        } else {
-                            val isHeld = panel.heldId == c.id
-                            Column(
-                                modifier = Modifier
-                                    .width(72.dp)
-                                    .combinedClickable(
-                                        onClick = { cb.onOpen(c) },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            panel.hold(c.id)
-                                        }
-                                    ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.then(
-                                        if (isHeld) Modifier.background(Color.White.copy(alpha = 0.22f), CircleShape).padding(3.dp) else Modifier
-                                    )
-                                ) { ContactAvatar(c.title, (c.action as? SearchAction.OpenUri)?.uri, if (isHeld) 50.dp else 56.dp) }
-                                Text(
-                                    c.title.trim().substringBefore(' '),
-                                    color = Color.White, fontSize = 12.sp, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                                )
-                            }
-                        }
+                        )
                     }
-                    repeat(4 - rowCells.size) { Spacer(Modifier.width(72.dp)) }
+                    repeat(4 - rowCells.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        if (held != null) {
-            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
-            val transition = remember(held.id) { MutableTransitionState(false).apply { targetState = true } }
-            Spacer(Modifier.height(8.dp))
-            AnimatedVisibility(visibleState = transition, enter = expandVertically() + fadeIn()) {
-                QuickPanel(held, panel, cb, headline = held.title + (held.extra?.let { " • $it" } ?: ""))
+        HeldPanel(held, panel, cb, held?.let { it.title + " \u2022 " + it.subtitle })
+        if (photos.size > GRID_COLLAPSED) MoreRow(expanded, photos.size - GRID_COLLAPSED) { panel.toggle(ResultType.PHOTO) }
+        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+    }
+    if (q.length >= 2) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { cb.onOpen(googleLink) }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GlyphBadge(Icons.Rounded.Image, Color(0xFFFF9F0A), 34.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Search Google Photos", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), color = Color.White)
+                Text(
+                    "\u201C$q\u201D in the Photos app",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                    color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlainActionRow(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+    SpotlightResultItemRow(icon = icon, iconBg = tint, title = title, subtitle = subtitle, trailingIcon = Icons.AutoMirrored.Rounded.ArrowForwardIos, onClick = onClick)
+}
+
+/**
+ * The whole Spotlight answer for a typed query: ONE top result, then a compact row of group tiles (only the groups that apply).
+ * Tap a tile to drop its results open underneath; its chevron flips to point up.
+ */
+@Composable
+internal fun SearchGroupsUi(
+    results: List<SearchResult>,
+    query: String,
+    appsByKey: Map<String, InstalledApp>,
+    appsByPackage: Map<String, InstalledApp>,
+    panel: SearchPanelState,
+    cb: SearchResultCallbacks,
+    legacy: LegacySearchData
+) {
+    val q = query.trim()
+    val instants = results.filter { it.type == ResultType.INSTANT }
+    val topHit = if (instants.isEmpty()) results.firstOrNull { it.type != ResultType.WEB && it.id != "app:none" } else null
+    val rest = results.filter { it.type != ResultType.INSTANT && it.id != topHit?.id }
+    val byType = rest.groupBy { it.type }
+    val webRows = byType[ResultType.BANG].orEmpty() + byType[ResultType.WEB].orEmpty()
+    val engineFiles = byType[ResultType.FILE].orEmpty()
+    val photoRows = byType[ResultType.PHOTO].orEmpty()
+    val photoIntent = looksLikePhotoQuery(q)
+
+    val groups = ArrayList<GroupDef>()
+
+    byType[ResultType.APP]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("apps", "Apps", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            AppsContent(rows, appsByKey, panel, cb)
+        })
+    }
+    byType[ResultType.CONTACT]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("contacts", "Contacts", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            ContactsContent(rows, panel, cb)
+        })
+    }
+    if (photoRows.isNotEmpty() || photoIntent) {
+        groups.add(GroupDef(
+            "photos", "Photos", photoRows.size,
+            { if (photoRows.isNotEmpty()) ResultPicture(photoRows.first(), appsByPackage, 36.dp) else GlyphBadge(Icons.Rounded.Image, Color(0xFFFF9F0A), 36.dp) }
+        ) { PhotosContent(photoRows, q, panel, cb) })
+    }
+    byType[ResultType.SHORTCUT]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("shortcuts", "Shortcuts", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            RowsContent(ResultType.SHORTCUT, rows, appsByPackage, panel, cb)
+        })
+    }
+    val legacyFiles = if (engineFiles.isEmpty()) legacy.files else emptyList()
+    if (engineFiles.isNotEmpty() || legacyFiles.isNotEmpty() || legacy.showFilesActions || legacy.showScan) {
+        groups.add(GroupDef(
+            "files", "Files", engineFiles.size + legacyFiles.size,
+            { if (engineFiles.isNotEmpty()) ResultPicture(engineFiles.first(), appsByPackage, 36.dp) else GlyphBadge(Icons.Rounded.Folder, Color(0xFF38BDF8), 36.dp) }
+        ) {
+            RowsContent(
+                ResultType.FILE, engineFiles, appsByPackage, panel, cb,
+                leading = {
+                    if (legacy.showScan) {
+                        PlainActionRow(Icons.Rounded.CropFree, Color(0xFF38BDF8), "Scan Document", "Open the document scanner", legacy.onScanDocument)
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 66.dp))
+                    }
+                },
+                extra = {
+                    legacyFiles.forEach { f ->
+                        PlainActionRow(Icons.Rounded.Description, Color(0xFF38BDF8), f.name, "${f.folderLabel} \u2022 ${f.sizeLabel}") { legacy.onOpenFile(f) }
+                    }
+                    if (legacy.showFilesActions) {
+                        PlainActionRow(Icons.Rounded.Folder, Color(0xFF0284C7), "Browse Files", "Open the system Files app") { legacy.onOpenFile(null) }
+                    }
+                }
+            )
+        })
+    }
+    byType[ResultType.SCREENSHOT]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("screenshots", "Screenshots", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            RowsContent(ResultType.SCREENSHOT, rows, appsByPackage, panel, cb)
+        })
+    }
+    byType[ResultType.EVENT]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("events", "Calendar", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            RowsContent(ResultType.EVENT, rows, appsByPackage, panel, cb)
+        })
+    }
+    byType[ResultType.SETTING]?.takeIf { it.isNotEmpty() }?.let { rows ->
+        groups.add(GroupDef("settings", "Settings", rows.size, { ResultPicture(rows.first(), appsByPackage, 36.dp) }) {
+            RowsContent(ResultType.SETTING, rows, appsByPackage, panel, cb)
+        })
+    }
+    if (legacy.keepNotes.isNotEmpty() || legacy.showKeepActions) {
+        groups.add(GroupDef("notes", "Notes", legacy.keepNotes.size, { GlyphBadge(Icons.Rounded.Lightbulb, Color(0xFFF59E0B), 36.dp) }) {
+            legacy.keepNotes.take(4).forEach { note ->
+                PlainActionRow(Icons.Rounded.Lightbulb, Color(0xFFF59E0B), note.title, "${note.content} \u2022 ${note.updatedLabel}") {
+                    legacy.onSearchKeepNotes(q.ifBlank { note.title })
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp))
+            }
+            if (legacy.showKeepActions) {
+                PlainActionRow(Icons.Rounded.Search, Color(0xFFFF9F0A), "Search \u201C$q\u201D in Keep Notes", "Open Google Keep search") { legacy.onSearchKeepNotes(q) }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp))
+                PlainActionRow(Icons.AutoMirrored.Rounded.NoteAdd, Color(0xFF10B981), "Save \u201C$q\u201D to Keep Notes", "Create a note and open Keep") { legacy.onCreateKeepNote(q) }
+            }
+        })
+    }
+    // the web is always an option, so this tile always exists
+    groups.add(GroupDef("web", "Web", webRows.size, { GlyphBadge(Icons.Rounded.Language, Color(0xFF0A84FF), 36.dp) }) {
+        RowsContent(
+            ResultType.WEB, webRows, appsByPackage, panel, cb,
+            leading = {
+                PlainActionRow(Icons.Rounded.Language, Color(0xFF0A84FF), "Search the web for \u201C$q\u201D", "Opens in your default browser") { legacy.onSearchWeb(q) }
+                if (webRows.isNotEmpty()) HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 66.dp))
+            }
+        )
+    })
+
+    val effective = panel.selectedGroup?.takeIf { key -> groups.any { it.key == key } }
+        ?: if (groups.size == 1 && !panel.userClosed) groups[0].key else null
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (instants.isNotEmpty()) {
+            InstantCard(instants, panel, cb)
+        } else if (topHit != null) {
+            GlassCard { ResultRow(topHit, appsByPackage, panel, cb, subtitleOf(topHit), big = true) }
+        }
+
+        groups.chunked(3).forEachIndexed { rowIndex, rowGroups ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowGroups.forEach { g ->
+                    GroupTile(g, selected = g.key == effective, onClick = { panel.selectGroup(g.key) }, modifier = Modifier.weight(1f))
+                }
+                repeat(3 - rowGroups.size) { Spacer(Modifier.weight(1f)) }
+            }
+            val openInRow = rowGroups.firstOrNull { it.key == effective }
+            var lastKey by remember(rowIndex) { mutableStateOf<String?>(null) }
+            androidx.compose.runtime.SideEffect { if (openInRow != null) lastKey = openInRow.key }
+            val display = openInRow ?: rowGroups.firstOrNull { it.key == lastKey }
+            AnimatedVisibility(
+                visible = openInRow != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                if (display != null) GlassCard { display.content() }
             }
         }
     }
 }
+
 
 /** Shown on the empty Spotlight screen until the user lets search read contacts, files and calendar. */
 fun LazyListScope.searchAccessPrompt(visible: Boolean, onAllow: () -> Unit) {
