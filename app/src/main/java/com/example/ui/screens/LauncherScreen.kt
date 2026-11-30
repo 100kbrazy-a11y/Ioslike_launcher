@@ -1616,18 +1616,14 @@ fun LauncherScreen(
                             modifier = Modifier.fillMaxSize()
                         ) { pageIndex ->
                                 when {
-                                    pageIndex == 0 -> TodayViewPage(
+                                    pageIndex == 0 -> com.example.ui.components.TodayPage(
                                         state = state,
                                         onLaunchApp = viewModel::launchApp,
-                                        onPickFeaturedPhoto = {
-                                            photoPickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        },
                                         onOpenCalendar = viewModel::openCalendarApp,
                                         onOpenWeather = viewModel::openWeatherAppOrForecast,
-                                        onOpenStory = viewModel::openNewsStory,
                                         onOpenWallpaper = { viewModel.setWallpaperSheetOpen(true) },
+                                        onOpenNotes = { viewModel.searchInKeepNotes("") },
+                                        onSaveWidgets = viewModel::setTodayWidgets,
                                         onScrollStateChanged = { isTodayViewScrolling = it }
                                     )
                                     pageIndex == totalPages - 1 -> AppLibraryPage(
@@ -2695,76 +2691,6 @@ private fun JiggleGlassCapsuleButton(
                     ),
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 18.dp)
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TodayViewPage(
-    state: LauncherUiState,
-    onLaunchApp: (InstalledApp) -> Unit,
-    onPickFeaturedPhoto: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    onOpenWeather: () -> Unit,
-    onOpenStory: (NewsStoryItem) -> Unit,
-    onOpenWallpaper: () -> Unit,
-    onScrollStateChanged: (Boolean) -> Unit = {}
-) {
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val listState = rememberLazyListState()
-    LaunchedEffect(listState.isScrollInProgress) {
-        onScrollStateChanged(listState.isScrollInProgress)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onScrollStateChanged(false) }
-    }
-
-    CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .testTag("today_view_page")
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(top = 14.dp, bottom = navBottom + 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            item {
-                TodayFeaturedPhotoCard(
-                    customPhotoPath = state.preferences.customWallpaperPath,
-                    onPickPhoto = onPickFeaturedPhoto,
-                    modifier = Modifier.widthIn(max = 560.dp)
-                )
-            }
-
-            item {
-                TodayCalendarAndWeatherRow(
-                    timeMillis = state.currentTimeMillis,
-                    onCalendarClick = onOpenCalendar,
-                    onWeatherClick = onOpenWeather,
-                    modifier = Modifier.widthIn(max = 560.dp)
-                )
-            }
-
-            item {
-                TodayTrendingNewsCard(
-                    stories = state.newsStories,
-                    onOpenStory = onOpenStory,
-                    modifier = Modifier.widthIn(max = 560.dp)
-                )
-            }
-
-            item {
-                HomeWidgetCard(
-                    type = WidgetType.BATTERY_DEVICE,
-                    state = state,
-                    onLaunchApp = onLaunchApp,
-                    onOpenWallpaperPicker = onOpenWallpaper,
-                    modifier = Modifier.widthIn(max = 560.dp)
                 )
             }
         }

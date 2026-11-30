@@ -220,3 +220,44 @@ data class DeviceTelemetry(
     val ramUsedGb: Float = 3.2f,
     val ramTotalGb: Float = 8.0f
 )
+
+
+/** Everything that can live on the Today page. [base] widgets reuse the home-screen widget of the same name. */
+enum class TodayWidgetType(
+    val title: String,
+    val subtitle: String,
+    val defaultSpan: WidgetSpanSize,
+    val base: WidgetType? = null
+) {
+    UP_NEXT("Up Next", "Your next events from the calendar", WidgetSpanSize.SPAN_2X2),
+    TODO("To-Do", "A checklist you can tick off right here", WidgetSpanSize.SPAN_2X2),
+    FAVORITES("Favorites", "Starred contacts, tap to call", WidgetSpanSize.SPAN_1X2),
+    HEADLINES("Headlines", "Live top stories", WidgetSpanSize.SPAN_2X2),
+    PHOTO("Photo", "Any picture you choose", WidgetSpanSize.SPAN_2X2),
+    WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SPAN_2X2, WidgetType.WEATHER),
+    CALENDAR("Month", "Month view with today highlighted", WidgetSpanSize.SPAN_2X2, WidgetType.CALENDAR_MONTH),
+    CLOCK("Clock & Date", "Live time and date", WidgetSpanSize.SPAN_2X2, WidgetType.CLOCK_CALENDAR),
+    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.SPAN_1X2, WidgetType.WORLD_CLOCKS),
+    SUGGESTIONS("Suggestions", "Recent & suggested apps", WidgetSpanSize.SPAN_2X2, WidgetType.QUICK_APPS),
+    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SPAN_2X2, WidgetType.NOTES),
+    STOPWATCH("Stopwatch & Timer", "Start, lap and count down", WidgetSpanSize.SPAN_2X2, WidgetType.STOPWATCH_TIMER),
+    CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2, WidgetType.QUICK_CONTROLS),
+    NOW_PLAYING("Now Playing", "Current song with play and skip", WidgetSpanSize.SPAN_2X2, WidgetType.NOW_PLAYING),
+    BATTERY("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SPAN_1X2, WidgetType.BATTERY_DEVICE),
+    SOLAR("Solar Rhythm", "Daylight progress", WidgetSpanSize.SPAN_1X2, WidgetType.SOLAR_ARC)
+}
+
+@Immutable
+data class TodayWidgetEntry(
+    val id: String,
+    val type: TodayWidgetType,
+    val span: WidgetSpanSize
+)
+
+fun defaultTodayWidgets(): List<TodayWidgetEntry> = listOf(
+    TodayWidgetEntry("d1", TodayWidgetType.UP_NEXT, WidgetSpanSize.SPAN_2X2),
+    TodayWidgetEntry("d2", TodayWidgetType.WEATHER, WidgetSpanSize.SPAN_1X2),
+    TodayWidgetEntry("d3", TodayWidgetType.TODO, WidgetSpanSize.SPAN_2X2),
+    TodayWidgetEntry("d4", TodayWidgetType.SUGGESTIONS, WidgetSpanSize.SPAN_2X2),
+    TodayWidgetEntry("d5", TodayWidgetType.HEADLINES, WidgetSpanSize.SPAN_2X2)
+)

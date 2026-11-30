@@ -109,12 +109,16 @@ object WidgetTapRegistry {
     }
 }
 
+/** Where a widget lives ("" on the home grid, "today:<id>:" on the Today page) so identical widgets never share tap keys. */
+val LocalWidgetTapScope = androidx.compose.runtime.compositionLocalOf { "" }
+
 fun Modifier.widgetTap(key: String, onTap: () -> Unit): Modifier = composed {
+    val scopedKey = LocalWidgetTapScope.current + key
     val latest = rememberUpdatedState(onTap)
-    DisposableEffect(key) { onDispose { WidgetTapRegistry.remove(key) } }
+    DisposableEffect(scopedKey) { onDispose { WidgetTapRegistry.remove(scopedKey) } }
     onGloballyPositioned { c ->
         if (c.isAttached) {
-            WidgetTapRegistry.put(key, c.boundsInRoot()) { latest.value.invoke() }
+            WidgetTapRegistry.put(scopedKey, c.boundsInRoot()) { latest.value.invoke() }
         }
     }
 }

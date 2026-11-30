@@ -1647,6 +1647,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setTodayWidgets(list: List<com.example.model.TodayWidgetEntry>) {
+        viewModelScope.launch { prefsRepo.setTodayWidgets(list) }
+    }
+
     fun toggleWidget(type: WidgetType) {
         hapticIfEnabled()
         viewModelScope.launch {

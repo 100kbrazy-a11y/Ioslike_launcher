@@ -15,6 +15,9 @@ import com.example.model.KeepNoteItem
 import com.example.model.PersistedAppGroup
 import com.example.model.WallpaperMode
 import com.example.model.WallpaperPreset
+import com.example.model.TodayWidgetEntry
+import com.example.model.TodayWidgetType
+import com.example.model.defaultTodayWidgets
 import com.example.model.WidgetSpanSize
 import com.example.model.WidgetType
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,7 @@ data class LauncherPreferences(
     val dockPackages: List<String> = emptyList(),
     val hiddenFromHomePackages: Set<String> = emptySet(),
     val enabledWidgets: List<WidgetType> = emptyList(),
+    val todayWidgets: List<TodayWidgetEntry> = defaultTodayWidgets(),
     val widgetSpanSizes: Map<WidgetType, WidgetSpanSize> = emptyMap(),
     val homeItemOrderIds: List<String> = emptyList(),
     val homeGridPositions: Map<String, GridCellPosition> = emptyMap(),
@@ -107,6 +111,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val HIDDEN_PACKAGES = stringPreferencesKey("hidden_packages")
         val ENABLED_WIDGETS = stringPreferencesKey("enabled_widgets")
         val WIDGET_SPAN_SIZES = stringPreferencesKey("widget_span_sizes")
+        val TODAY_WIDGETS = stringPreferencesKey("today_widgets")
         val HOME_ITEM_ORDER = stringPreferencesKey("home_item_order")
         val HOME_GRID_POSITIONS = stringPreferencesKey("home_grid_positions")
         val APP_GROUPS_JSON = stringPreferencesKey("app_groups_json")
@@ -183,6 +188,15 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             enabledWidgets = parsedWidgets,
+            todayWidgets = prefs[Keys.TODAY_WIDGETS]?.let { raw ->
+                raw.split("|").mapNotNull { e ->
+                    val parts = e.split(",")
+                    if (parts.size != 3) return@mapNotNull null
+                    val t = runCatching { TodayWidgetType.valueOf(parts[1]) }.getOrNull() ?: return@mapNotNull null
+                    val sp = runCatching { WidgetSpanSize.valueOf(parts[2]) }.getOrNull() ?: return@mapNotNull null
+                    TodayWidgetEntry(parts[0], t, sp)
+                }
+            } ?: defaultTodayWidgets(),
             widgetSpanSizes = parsedWidgetSpans,
             homeItemOrderIds = prefs[Keys.HOME_ITEM_ORDER]
                 ?.split("|")
@@ -325,6 +339,12 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setEnabledWidgets(widgets: List<WidgetType>) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.ENABLED_WIDGETS] = widgets.distinct().joinToString("|") { it.name }
+        }
+    }
+
+    suspend fun setTodayWidgets(list: List<TodayWidgetEntry>) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.TODAY_WIDGETS] = list.joinToString("|") { "${it.id},${it.type.name},${it.span.name}" }
         }
     }
 
