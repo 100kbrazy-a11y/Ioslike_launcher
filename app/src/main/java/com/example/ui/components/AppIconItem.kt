@@ -164,7 +164,7 @@ fun AppShortcutTile(
                 // Apple-style frosted folder creation cushion blooming behind the target icon
                 val cushionSize = effectiveIconSize + 14.dp
                 val cornerScale = visualConfig.iconCornerScale.coerceIn(0.45f, 1.55f)
-                val cushionCorner = (cushionSize.value * 0.27f * cornerScale)
+                val cushionCorner = (cushionSize.value * 0.24f * cornerScale)
                     .coerceIn(8f, cushionSize.value * 0.5f).dp
                 Box(
                     modifier = Modifier.size(cushionSize)
@@ -184,7 +184,7 @@ fun AppShortcutTile(
                 packageName = app.packageName,
                 label = app.label,
                 size = effectiveIconSize,
-                cornerRadius = (effectiveIconSize.value * 0.255f).dp,
+                cornerRadius = (effectiveIconSize.value * 0.225f).dp,
                 isHighlighted = isDropTarget,
                 wiggleAngleDeg = 0f,
                 contentScale = pressScale
@@ -249,7 +249,7 @@ fun AppShortcutTile(
             }
         }
         if (effectiveShowLabel) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = app.label,
                 style = MaterialTheme.typography.labelSmall.copy(
@@ -314,7 +314,7 @@ fun FolderTile(
     } else null
 
     val cornerScale = visualConfig.iconCornerScale.coerceIn(0.45f, 1.55f)
-    val corner = (effectiveIconSize.value * 0.26f * cornerScale)
+    val corner = (effectiveIconSize.value * 0.225f * cornerScale)
         .coerceIn(6f, effectiveIconSize.value * 0.5f).dp
     val miniSize = (effectiveIconSize.value * 0.34f).dp
 
@@ -412,7 +412,7 @@ fun FolderTile(
             }
         }
         if (!visualConfig.isLargeIcons) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = folder.title,
                 style = MaterialTheme.typography.labelSmall.copy(

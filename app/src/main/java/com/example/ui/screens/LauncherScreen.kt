@@ -1645,7 +1645,7 @@ fun LauncherScreen(
                                 .padding(bottom = navBottom + 10.dp)
                                 .fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(HomeGridMetrics.pillGap)
                         ) {
                             // Stationary layout anchor that records the exact pixel coordinates for UnifiedMorphingSearchPill
                             Spacer(
@@ -1667,10 +1667,9 @@ fun LauncherScreen(
                                 (1f - dockFlyIn) * 90.dp.toPx()
                             } + dockEdgeSlideOffsetPx
 
-                            Box(
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .testTag("dock_bar")
-                                    .widthIn(max = 460.dp)
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp)
                                     .onGloballyPositioned { coords ->
@@ -1696,11 +1695,14 @@ fun LauncherScreen(
                                         highlightColor = if (isHoveringDockBar) IslandCyan else null
                                     )
                                 }
+                                // The dock sits 14dp in from the screen edge and the grid 16dp, so a 2dp inset makes the Row exactly as
+                                // wide as the grid; every dock slot is then one grid column wide and the icons sit right under them.
+                                val dockSlotWidth = (maxWidth - 4.dp) / GRID_COLUMNS
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                        .padding(horizontal = 2.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     state.dockApps.forEachIndexed { idx, app ->
@@ -1709,7 +1711,9 @@ fun LauncherScreen(
                                             val isFloatingDockApp = draggedItem?.id == dockItemId || settlingDraggedItem?.id == dockItemId
                                             CompositionLocalProvider() {
                                             Box(
+                                                contentAlignment = Alignment.Center,
                                                 modifier = Modifier
+                                                    .width(dockSlotWidth)
                                                     .onGloballyPositioned { coords ->
                                                         // Subtract parent Row's graphicsLayer translationY so recorded Dock item
                                                         // bounds always reflect the resting screen position after fly-in completes
@@ -1728,7 +1732,7 @@ fun LauncherScreen(
                                                     index = idx,
                                                     isJiggleMode = state.isJiggleMode,
                                                     showLabel = false,
-                                                    iconSize = 66.dp,
+                                                    iconSize = HomeGridMetrics.iconSize,
                                                     isPressedOverride = pressedItemId == dockItemId,
                                                     enableBuiltinLongClick = false,
                                                     onClick = {
@@ -1902,7 +1906,7 @@ fun LauncherScreen(
                                 FolderTile(
                                     folder = floatingItem,
                                     isJiggleMode = false,
-                                    iconSize = 62.dp,
+                                    iconSize = HomeGridMetrics.iconSize,
                                     enableBuiltinLongClick = false,
                                     onClick = {},
                                     onLongClick = {}
@@ -2705,6 +2709,18 @@ private fun TodayViewPage(
     }
 }
 
+/**
+ * Geometry the home grid publishes for the dock, so dock icons are exactly as big as grid icons and sit under the four columns.
+ */
+private object HomeGridMetrics {
+    var iconSize by mutableStateOf(62.dp)
+    /** space between the Search pill and the dock; chosen by the grid so the pill sits centred between the last row and the dock */
+    var pillGap by mutableStateOf(16.dp)
+}
+
+private fun homeIconSizeFor(cellW: androidx.compose.ui.unit.Dp, cellH: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    (minOf(cellW, cellH * 0.72f) - 6.dp).coerceIn(52.dp, 62.dp)
+
 @Composable
 private fun StrictHomeGridPage(
     placedItems: List<PlacedGridItem>,
@@ -2755,7 +2771,7 @@ private fun StrictHomeGridPage(
                 if (editProgress > 0.01f) {
                     val inset = 6.dp.toPx()
                     val top = 0f
-                    val bottom = size.height - (navBottom + 142.dp).toPx()
+                    val bottom = size.height - (navBottom + 10.dp + HomeGridMetrics.iconSize + 28.dp + 40.dp).toPx()
                     val corner = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx())
                     val tl = Offset(inset, top)
                     val sz = androidx.compose.ui.geometry.Size(size.width - inset * 2f, (bottom - top).coerceAtLeast(0f))
@@ -2773,21 +2789,41 @@ private fun StrictHomeGridPage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            // Square grid cells on every screen: the same pitch across and down (like iOS), so a 2x2 widget is a true square
-            // and icon spacing is even. Spare height is shared above and below the grid instead of stretching the rows.
+            // Even grid on every screen: square-ish cells (rows are 8% taller than columns, like iOS) so the six rows spread down
+            // the screen. Spare height is shared above and below the grid; the dock reads the icon size computed here.
             .layout { measurable, constraints ->
                 val side = 16.dp.roundToPx()
-                val topBase = 8.dp.roundToPx()
-                val bottomPad = (navBottom + 150.dp).roundToPx()
+                // a little more air under the status bar than before
+                val topBase = 16.dp.roundToPx()
                 val availW = (constraints.maxWidth - side * 2).coerceAtLeast(0)
-                val availH = (constraints.maxHeight - topBase - bottomPad).coerceAtLeast(0)
                 val cell = availW / GRID_COLUMNS
+                val cellWdp = cell.toDp()
+                // Rows are slightly taller than columns (like iOS) so the six rows spread down the screen; 2x2 widgets stay
+                // within a few percent of square.
+                var icon = 62.dp
+                var cellH = cell
+                var availH = 0
+                repeat(2) {
+                    val dockH = icon + 28.dp
+                    // space under the grid: dock + the Search pill (30dp) + the gaps around it
+                    val bottomPad = (navBottom + 10.dp + dockH + 16.dp + 30.dp + 4.dp).roundToPx()
+                    availH = (constraints.maxHeight - topBase - bottomPad).coerceAtLeast(0)
+                    cellH = minOf((cell * 1.08f).toInt(), availH / GRID_ROWS)
+                    icon = homeIconSizeFor(cellWdp, cellH.toDp())
+                }
                 val gridW = cell * GRID_COLUMNS
-                val gridH = minOf(availH, cell * GRID_ROWS)
-                val spare = availH - gridH
+                val gridH = cellH * GRID_ROWS
+                val spare = (availH - gridH).coerceAtLeast(0)
+                val spareTop = (spare * 0.4f).toInt()
+                val spareBottom = spare - spareTop
+                // centre the pill between the last row's labels and the top of the dock
+                val slack = ((cellH.toDp() - (icon + 7.dp + 14.dp)) / 2).coerceAtLeast(0.dp)
+                val gap = ((slack + spareBottom.toDp() + 20.dp) / 2).coerceIn(14.dp, 40.dp)
+                if (HomeGridMetrics.iconSize != icon) HomeGridMetrics.iconSize = icon
+                if (HomeGridMetrics.pillGap != gap) HomeGridMetrics.pillGap = gap
                 val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(gridW, gridH))
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(side + (availW - gridW) / 2, topBase + (spare * 0.3f).toInt())
+                    placeable.place(side + (availW - gridW) / 2, topBase + spareTop)
                 }
             }
             .onGloballyPositioned { coords ->
@@ -2801,10 +2837,10 @@ private fun StrictHomeGridPage(
         val cellWidthPx = gridWidthPx / GRID_COLUMNS
         val cellHeightPx = gridHeightPx / GRID_ROWS
 
-        val adaptiveIconSize = (minOf(cellWidthDp, cellHeightDp * 0.72f) - 6.dp).coerceIn(52.dp, 62.dp)
+        val adaptiveIconSize = homeIconSizeFor(cellWidthDp, cellHeightDp)
         // Widgets line up with the icon edges: left/right with the outer icons, top with the icon tops, bottom with the icon
         // bottoms of their last row (icon tile = icon + 5dp gap + ~14dp label, centred in its cell).
-        val tileExtraDp = 19.dp
+        val tileExtraDp = 21.dp
         val widgetInsetH = ((cellWidthDp - adaptiveIconSize) / 2).coerceAtLeast(0.dp)
         val widgetInsetTop = ((cellHeightDp - adaptiveIconSize - tileExtraDp) / 2).coerceAtLeast(0.dp)
         val widgetInsetBottom = widgetInsetTop + tileExtraDp
