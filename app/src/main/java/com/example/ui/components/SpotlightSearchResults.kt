@@ -86,6 +86,7 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -1105,6 +1106,40 @@ internal fun SearchGroupsUi(
             }
         )
     })
+
+    // Play Store: search apps/games there. Floats up when the query reads like "get me an app" or nothing installed matched.
+    val playLink = { extra: String ->
+        SearchResult(
+            id = "play:$extra:$q", type = ResultType.WEB, title = "Google Play", subtitle = "",
+            action = SearchAction.WebUrl("https://play.google.com/store/search?q=" + URLEncoder.encode(q, "UTF-8").replace("+", "%20") + extra),
+            score = 0f
+        )
+    }
+    groups.add(GroupDef("play", "Play Store", 0, { GlyphBadge(Icons.Rounded.PlayArrow, Color(0xFF30D158), 36.dp) }) {
+        PlainActionRow(Icons.Rounded.PlayArrow, Color(0xFF30D158), "Search apps for \u201C$q\u201D", "Opens in the Play Store") { cb.onOpen(playLink("&c=apps")) }
+        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp))
+        PlainActionRow(Icons.Rounded.Search, Color(0xFF0A84FF), "Search all of Google Play", "Apps, games, books and movies") { cb.onOpen(playLink("")) }
+    })
+
+    // Only the three groups that matter most are shown; everything else stays out of the way.
+    fun best(rows: List<SearchResult>?) = rows?.maxOfOrNull { it.score } ?: 0f
+    val appIntent = q.lowercase().split(Regex("\\s+")).any { it in setOf("app", "apps", "download", "install", "game", "games", "playstore") }
+    val rank = mapOf(
+        "apps" to best(byType[ResultType.APP]),
+        "contacts" to best(byType[ResultType.CONTACT]),
+        "photos" to if (photoIntent) 10f else best(photoRows),
+        "shortcuts" to best(byType[ResultType.SHORTCUT]),
+        "files" to if (engineFiles.isNotEmpty()) best(engineFiles) else if (legacyFiles.isNotEmpty()) 0.2f else 0.03f,
+        "screenshots" to best(byType[ResultType.SCREENSHOT]),
+        "events" to best(byType[ResultType.EVENT]),
+        "settings" to best(byType[ResultType.SETTING]),
+        "notes" to if (legacy.keepNotes.isNotEmpty()) 0.3f else 0.03f,
+        "web" to if (webRows.isNotEmpty()) 0.1f else 0.04f,
+        "play" to if (appIntent) 9f else if (byType[ResultType.APP].isNullOrEmpty()) 0.08f else 0.02f
+    )
+    val shownGroups = groups.sortedByDescending { rank[it.key] ?: 0f }.take(3)
+    groups.clear()
+    groups.addAll(shownGroups)
 
     val effective = panel.selectedGroup?.takeIf { key -> groups.any { it.key == key } }
         ?: if (groups.size == 1 && !panel.userClosed) groups[0].key else null
