@@ -145,7 +145,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                 val parts = entry.split(":")
                 if (parts.size == 2) {
                     val wType = runCatching { WidgetType.valueOf(parts[0]) }.getOrNull()
-                    val wSpan = runCatching { WidgetSpanSize.valueOf(parts[1]) }.getOrNull()
+                    val wSpan = WidgetSpanSize.fromStored(parts[1])
                     if (wType != null && wSpan != null) {
                         put(wType, wSpan)
                     }
@@ -193,7 +193,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                     val parts = e.split(",")
                     if (parts.size != 3) return@mapNotNull null
                     val t = runCatching { TodayWidgetType.valueOf(parts[1]) }.getOrNull() ?: return@mapNotNull null
-                    val sp = runCatching { WidgetSpanSize.valueOf(parts[2]) }.getOrNull() ?: return@mapNotNull null
+                    val sp = WidgetSpanSize.fromStored(parts[2]) ?: return@mapNotNull null
                     TodayWidgetEntry(parts[0], t, sp)
                 }
             } ?: defaultTodayWidgets(),

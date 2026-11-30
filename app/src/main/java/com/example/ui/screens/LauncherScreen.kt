@@ -131,6 +131,7 @@ import com.example.model.InstalledApp
 import com.example.model.NewsStoryItem
 import com.example.model.PlacedGridItem
 import com.example.model.WallpaperMode
+import com.example.model.WidgetSpanSize
 import com.example.model.WidgetType
 import com.example.ui.components.AppContextMenuModal
 import com.example.ui.components.AppLibraryPage
@@ -1953,11 +1954,12 @@ fun LauncherScreen(
                             }
                         }
                         is HomeItem.WidgetCard -> {
-                            val wWidth = 164.dp
-                            val wHeight = when (floatingItem.spanSize.rowSpan) {
-                                1 -> 82.dp
-                                2 -> 154.dp
-                                else -> 228.dp
+                            val wWidth = if (floatingItem.spanSize.colSpan >= 4) 340.dp else 164.dp
+                            val wHeight = when (floatingItem.spanSize) {
+                                WidgetSpanSize.SMALL -> 164.dp
+                                WidgetSpanSize.MEDIUM -> 164.dp
+                                WidgetSpanSize.LARGE -> 340.dp
+                                WidgetSpanSize.XLARGE -> 500.dp
                             }
                             Box(
                                 modifier = Modifier

@@ -112,6 +112,7 @@ import com.example.data.FavoriteContact
 import com.example.data.FavoritesRepository
 import com.example.data.Headline
 import com.example.data.HeadlinesRepository
+import com.example.data.TodoItem
 import com.example.data.TodoStore
 import com.example.model.InstalledApp
 import com.example.model.TodayWidgetEntry
@@ -134,10 +135,27 @@ private val TodayGreen = Color(0xFF30D158)
 private val TodayPink = Color(0xFFFF375F)
 private val TodayOrange = Color(0xFFFF9F0A)
 
-private fun heightFor(span: WidgetSpanSize): Dp = when (span.rowSpan) {
-    1 -> 104.dp
-    2 -> 190.dp
-    else -> 276.dp
+private fun heightFor(span: WidgetSpanSize): Dp = when (span) {
+    WidgetSpanSize.SMALL -> 172.dp
+    WidgetSpanSize.MEDIUM -> 172.dp
+    WidgetSpanSize.LARGE -> 358.dp
+    WidgetSpanSize.XLARGE -> 544.dp
+}
+
+/** Consecutive Small widgets sit side by side in one row, exactly like the iOS Today view; everything else is full width. */
+private fun groupRows(list: List<TodayWidgetEntry>): List<List<TodayWidgetEntry>> {
+    val rows = ArrayList<List<TodayWidgetEntry>>()
+    var i = 0
+    while (i < list.size) {
+        val a = list[i]
+        val b = list.getOrNull(i + 1)
+        if (a.span == WidgetSpanSize.SMALL && b != null && b.span == WidgetSpanSize.SMALL) {
+            rows.add(listOf(a, b)); i += 2
+        } else {
+            rows.add(listOf(a)); i += 1
+        }
+    }
+    return rows
 }
 
 private fun Context.safeStart(intent: Intent) {
@@ -178,6 +196,9 @@ fun TodayPage(
     var showAdd by remember { mutableStateOf(false) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragDelta by remember { mutableFloatStateOf(0f) }
+    // while a drag is in progress the row grouping is frozen, so rows move as whole units and keep their identity
+    var dragRows by remember { mutableStateOf<List<List<TodayWidgetEntry>>?>(null) }
+    val rows = dragRows ?: groupRows(widgets.toList())
 
     // follow outside changes only while not editing (our own edits are already in the local list)
     LaunchedEffect(saved, editing) {
@@ -196,20 +217,35 @@ fun TodayPage(
         }
     }
 
+    fun finishDrag() {
+        dragRows?.let { frozen ->
+            val flat = frozen.flatten()
+            widgets.clear()
+            widgets.addAll(flat)
+        }
+        dragRows = null
+        draggingId = null
+        dragDelta = 0f
+        commit()
+    }
+
     fun swapIfNeeded() {
         val id = draggingId ?: return
+        val current = dragRows ?: return
         val infos = listState.layoutInfo.visibleItemsInfo
         val cur = infos.firstOrNull { it.key == id } ?: return
         val center = cur.offset + dragDelta + cur.size / 2f
         val target = infos.firstOrNull { info ->
-            info.key != id && widgets.any { it.id == info.key } && center >= info.offset && center <= info.offset + info.size
+            info.key != id && current.any { it.first().id == info.key } && center >= info.offset && center <= info.offset + info.size
         }
         if (target != null) {
-            val from = widgets.indexOfFirst { it.id == id }
-            val to = widgets.indexOfFirst { it.id == target.key }
+            val from = current.indexOfFirst { it.first().id == id }
+            val to = current.indexOfFirst { it.first().id == target.key }
             if (from >= 0 && to >= 0 && from != to) {
                 val newOffset = if (to > from) target.offset + target.size - cur.size else target.offset
-                widgets.add(to, widgets.removeAt(from))
+                val moved = current.toMutableList()
+                moved.add(to, moved.removeAt(from))
+                dragRows = moved
                 dragDelta += (cur.offset - newOffset)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
@@ -272,10 +308,11 @@ fun TodayPage(
                 )
             }
 
-            items(widgets, key = { it.id }) { entry ->
-                val h by animateDpAsState(heightFor(entry.span), spring(dampingRatio = 0.85f, stiffness = 420f), label = "todayWidgetH")
-                val isDragging = draggingId == entry.id
-                Box(
+            items(rows, key = { it.first().id }) { group ->
+                val rowKey = group.first().id
+                val h by animateDpAsState(heightFor(group.first().span), spring(dampingRatio = 0.85f, stiffness = 420f), label = "todayWidgetH")
+                val isDragging = draggingId == rowKey
+                Row(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
@@ -290,70 +327,75 @@ fun TodayPage(
                                         scaleY = 1.03f
                                     }
                             } else Modifier.animateItem()
-                        )
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TodayWidgetBody(
-                        entry = entry,
-                        state = state,
-                        editing = editing,
-                        onLaunchApp = onLaunchApp,
-                        onOpenCalendar = onOpenCalendar,
-                        onOpenWeather = onOpenWeather,
-                        onOpenWallpaper = onOpenWallpaper,
-                        onOpenNotes = onOpenNotes
-                    )
-                    if (editing) {
-                        // drag layer: press and hold anywhere on the widget, then move it
-                        Box(
-                            modifier = Modifier
-                                .matchParentSizeCompat()
-                                .pointerInput(entry.id) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggingId = entry.id
-                                            dragDelta = 0f
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onDragEnd = {
-                                            draggingId = null
-                                            dragDelta = 0f
-                                            commit()
-                                        },
-                                        onDragCancel = {
-                                            draggingId = null
-                                            dragDelta = 0f
-                                            commit()
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            dragDelta += amount.y
-                                            swapIfNeeded()
+                    group.forEach { entry ->
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            TodayWidgetBody(
+                                entry = entry,
+                                state = state,
+                                editing = editing,
+                                onLaunchApp = onLaunchApp,
+                                onOpenCalendar = onOpenCalendar,
+                                onOpenWeather = onOpenWeather,
+                                onOpenWallpaper = onOpenWallpaper,
+                                onOpenNotes = onOpenNotes
+                            )
+                            if (editing) {
+                                // drag layer: press and hold anywhere on the widget, then move its whole row
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSizeCompat()
+                                        .pointerInput(rowKey) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    dragRows = groupRows(widgets.toList())
+                                                    draggingId = rowKey
+                                                    dragDelta = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragEnd = {
+                                                    finishDrag()
+                                                },
+                                                onDragCancel = {
+                                                    finishDrag()
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragDelta += amount.y
+                                                    swapIfNeeded()
+                                                }
+                                            )
                                         }
-                                    )
+                                )
+                                EditBadge(
+                                    modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        widgets.removeAll { it.id == entry.id }
+                                        commit()
+                                    }
+                                ) {
+                                    Box(Modifier.width(11.dp).height(2.4.dp).clip(CircleShape).background(Color(0xFF14141C)))
                                 }
-                        )
-                        EditBadge(
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                widgets.removeAll { it.id == entry.id }
-                                commit()
+                                SizeBadge(
+                                    label = entry.span.title,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 6.dp),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val i = widgets.indexOfFirst { it.id == entry.id }
+                                        if (i >= 0) {
+                                            widgets[i] = widgets[i].copy(span = widgets[i].span.nextSize())
+                                            commit()
+                                        }
+                                    }
+                                )
                             }
-                        ) {
-                            Box(Modifier.width(11.dp).height(2.4.dp).clip(CircleShape).background(Color(0xFF14141C)))
                         }
-                        SizeBadge(
-                            label = entry.span.label,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 6.dp),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val i = widgets.indexOfFirst { it.id == entry.id }
-                                if (i >= 0) {
-                                    widgets[i] = widgets[i].copy(span = widgets[i].span.nextSize())
-                                    commit()
-                                }
-                            }
-                        )
+                    }
+                    if (group.size == 1 && group.first().span == WidgetSpanSize.SMALL) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -634,7 +676,7 @@ private fun TodayWidgetBody(
 
 @Composable
 private fun TodayFrame(span: WidgetSpanSize, jiggle: Boolean, padded: Boolean = true, content: @Composable BoxScope.() -> Unit) {
-    val shape = RoundedCornerShape(if (span.rowSpan == 1) 22.dp else 26.dp)
+    val shape = RoundedCornerShape(if (span == WidgetSpanSize.SMALL) 24.dp else 28.dp)
     val angle: Float = if (jiggle) {
         val t = rememberInfiniteTransition(label = "todayJiggle")
         val a by t.animateFloat(
@@ -652,8 +694,8 @@ private fun TodayFrame(span: WidgetSpanSize, jiggle: Boolean, padded: Boolean = 
                 .clip(shape)
                 .then(
                     if (padded) Modifier.padding(
-                        horizontal = if (span.rowSpan == 1) 14.dp else 16.dp,
-                        vertical = if (span.rowSpan == 1) 9.dp else 14.dp
+                        horizontal = if (span == WidgetSpanSize.SMALL) 14.dp else 16.dp,
+                        vertical = if (span == WidgetSpanSize.SMALL) 14.dp else 16.dp
                     ) else Modifier
                 ),
             content = content
@@ -703,9 +745,11 @@ private fun UpNextContent(span: WidgetSpanSize, nowMillis: Long, editing: Boolea
     var granted by remember { mutableStateOf(AgendaRepository.hasPermission(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     val events by produceState(emptyList<AgendaEvent>(), granted, nowMillis / 60_000L) {
-        value = if (granted) AgendaRepository.upcoming(ctx, nowMillis, 7, 8) else emptyList()
+        value = if (granted) AgendaRepository.upcoming(ctx, nowMillis, 14, 14) else emptyList()
     }
-    val maxRows = when (span.rowSpan) { 1 -> 1; 2 -> 3; else -> 5 }
+    val twoCol = span == WidgetSpanSize.MEDIUM
+    val compact = span == WidgetSpanSize.SMALL || twoCol
+    val maxRows = when (span) { WidgetSpanSize.SMALL -> 2; WidgetSpanSize.MEDIUM -> 4; WidgetSpanSize.LARGE -> 7; WidgetSpanSize.XLARGE -> 11 }
     val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -732,12 +776,21 @@ private fun UpNextContent(span: WidgetSpanSize, nowMillis: Long, editing: Boolea
                 Text("The next 7 days are clear", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
             }
             else -> {
-                events.take(maxRows).forEach { ev ->
+                @Composable
+                fun EventRow(ev: AgendaEvent) {
                     val color = if (ev.color != 0) Color(ev.color or (0xFF shl 24)) else TodayRed
                     val happening = ev.begin <= nowMillis && ev.end > nowMillis
+                    val day = dayLabel(ev.begin, nowMillis)
                     val sub = buildString {
-                        if (ev.allDay) append("All day") else append(timeFmt.format(Date(ev.begin))).append(" – ").append(timeFmt.format(Date(ev.end)))
-                        if (span.rowSpan > 1 && ev.location.isNotBlank()) append("  ·  ").append(ev.location.lines().first())
+                        if (compact) {
+                            if (happening) append("Now") else {
+                                if (day != "Today") append(day).append(" · ")
+                                append(if (ev.allDay) "All day" else timeFmt.format(Date(ev.begin)))
+                            }
+                        } else {
+                            if (ev.allDay) append("All day") else append(timeFmt.format(Date(ev.begin))).append(" – ").append(timeFmt.format(Date(ev.end)))
+                            if (ev.location.isNotBlank()) append("  ·  ").append(ev.location.lines().first())
+                        }
                     }
                     Row(
                         modifier = Modifier
@@ -748,19 +801,36 @@ private fun UpNextContent(span: WidgetSpanSize, nowMillis: Long, editing: Boolea
                             }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Box(Modifier.width(4.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(color))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(ev.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(sub, color = Color.White.copy(alpha = 0.62f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                sub,
+                                color = if (compact && happening) TodayRed else Color.White.copy(alpha = 0.62f),
+                                fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            if (happening) "Now" else dayLabel(ev.begin, nowMillis),
-                            color = if (happening) TodayRed else Color.White.copy(alpha = 0.55f),
-                            fontSize = 12.sp, fontWeight = if (happening) FontWeight.Bold else FontWeight.Medium
-                        )
+                        if (!compact) {
+                            Text(
+                                if (happening) "Now" else day,
+                                color = if (happening) TodayRed else Color.White.copy(alpha = 0.55f),
+                                fontSize = 12.sp, fontWeight = if (happening) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
                     }
+                }
+
+                if (twoCol) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        events.take(maxRows).chunked(2).forEach { col ->
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { col.forEach { EventRow(it) } }
+                        }
+                        if (events.size <= 2) Spacer(modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    events.take(maxRows).forEach { EventRow(it) }
                 }
                 if (events.size > maxRows) {
                     Text("+${events.size - maxRows} more", color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp)
@@ -799,7 +869,7 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
     val all = TodoStore.items
     val open = all.filter { !it.done }
     val ordered = open + all.filter { it.done }
-    val maxRows = when (span.rowSpan) { 1 -> 1; 2 -> 3; else -> 6 }
+    val maxRows = when (span) { WidgetSpanSize.SMALL -> 2; WidgetSpanSize.MEDIUM -> 6; WidgetSpanSize.LARGE -> 9; WidgetSpanSize.XLARGE -> 14 }
     var draft by remember { mutableStateOf("") }
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -816,7 +886,7 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
                 if (open.isEmpty()) "All done" else "${open.size} left",
                 color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
             )
-            if (all.any { it.done } && !editing) {
+            if (all.any { it.done } && !editing && span != WidgetSpanSize.SMALL) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "Clear",
@@ -825,7 +895,8 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
                 )
             }
         }
-        ordered.take(maxRows).forEach { item ->
+        @Composable
+        fun TaskRow(item: TodoItem) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -859,6 +930,17 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
                     )
                 }
             }
+        
+        }
+        if (span == WidgetSpanSize.MEDIUM) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                ordered.take(maxRows).chunked(3).forEach { col ->
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) { col.forEach { TaskRow(it) } }
+                }
+                if (ordered.size <= 3) Spacer(modifier = Modifier.weight(1f))
+            }
+        } else {
+            ordered.take(maxRows).forEach { TaskRow(it) }
         }
         if (ordered.size > maxRows) {
             Text("+${ordered.size - maxRows} more", color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp)
@@ -916,11 +998,11 @@ private fun FavoritesContent(span: WidgetSpanSize, editing: Boolean) {
     var granted by remember { mutableStateOf(FavoritesRepository.hasPermission(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     val favorites by produceState(emptyList<FavoriteContact>(), granted) {
-        value = if (granted) FavoritesRepository.starred(ctx, 15) else emptyList()
+        value = if (granted) FavoritesRepository.starred(ctx, 30) else emptyList()
     }
-    val perRow = 5
-    val rows = span.rowSpan
-    val avatar = if (rows == 1) 44.dp else 50.dp
+    val perRow = if (span == WidgetSpanSize.SMALL) 2 else 5
+    val rows = when (span) { WidgetSpanSize.SMALL -> 2; WidgetSpanSize.MEDIUM -> 1; WidgetSpanSize.LARGE -> 3; WidgetSpanSize.XLARGE -> 6 }
+    val avatar = when (span) { WidgetSpanSize.SMALL -> 44.dp; WidgetSpanSize.MEDIUM -> 52.dp; else -> 56.dp }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         WidgetTitle("Favorites", TodayGreen)
@@ -930,7 +1012,7 @@ private fun FavoritesContent(span: WidgetSpanSize, editing: Boolean) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text("Your favorite people, one tap away", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your favorite people, one tap away", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 SmallButton("Allow Contacts", TodayGreen) { if (!editing) launcher.launch(Manifest.permission.READ_CONTACTS) }
             }
@@ -941,7 +1023,7 @@ private fun FavoritesContent(span: WidgetSpanSize, editing: Boolean) {
             ) {
                 Text("No favorites yet", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("Star a contact and they show up here", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                if (rows > 1) {
+                if (span != WidgetSpanSize.SMALL) {
                     Spacer(Modifier.height(8.dp))
                     SmallButton("Open Contacts", TodayGreen) {
                         if (!editing) ctx.safeStart(Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))
@@ -992,7 +1074,7 @@ private fun HeadlinesContent(span: WidgetSpanSize, editing: Boolean) {
         failed = r.isEmpty()
         if (r.isNotEmpty()) value = r
     }
-    val maxRows = when (span.rowSpan) { 1 -> 1; 2 -> 2; else -> 4 }
+    val maxRows = when (span) { WidgetSpanSize.SMALL -> 1; WidgetSpanSize.MEDIUM -> 2; WidgetSpanSize.LARGE -> 5; WidgetSpanSize.XLARGE -> 8 }
     val now = System.currentTimeMillis()
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1026,7 +1108,7 @@ private fun HeadlinesContent(span: WidgetSpanSize, editing: Boolean) {
                     )
                     Text(
                         h.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        lineHeight = 18.sp, maxLines = if (span.rowSpan == 1) 2 else 2, overflow = TextOverflow.Ellipsis
+                        lineHeight = 18.sp, maxLines = if (span == WidgetSpanSize.SMALL) 5 else 2, overflow = TextOverflow.Ellipsis
                     )
                 }
             }

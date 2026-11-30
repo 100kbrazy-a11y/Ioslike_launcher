@@ -21,6 +21,8 @@ import kotlin.coroutines.resume
 
 data class WeatherHour(val label: String, val code: Int, val isDay: Boolean, val temp: Int)
 
+data class WeatherDay(val label: String, val code: Int, val high: Int, val low: Int)
+
 data class WeatherSnapshot(
     val place: String,
     val temp: Int,
@@ -30,7 +32,14 @@ data class WeatherSnapshot(
     val low: Int,
     val hours: List<WeatherHour>,
     val fahrenheit: Boolean,
-    val fetchedAtMs: Long
+    val fetchedAtMs: Long,
+    val days: List<WeatherDay> = emptyList(),
+    /** minutes after local midnight; -1 when unknown */
+    val sunriseMin: Int = -1,
+    val sunsetMin: Int = -1,
+    val feelsLike: Int? = null,
+    val humidity: Int? = null,
+    val windSpeed: Int? = null
 )
 
 sealed interface WeatherResult {
@@ -63,7 +72,7 @@ object WeatherRepository {
     suspend fun load(context: Context, force: Boolean = false): WeatherResult = withContext(Dispatchers.IO) {
         if (!hasLocationPermission(context)) return@withContext WeatherResult.NeedPermission
         val cache = cached(context)
-        if (!force && cache != null && System.currentTimeMillis() - cache.fetchedAtMs < FRESH_MS) {
+        if (!force && cache != null && cache.days.isNotEmpty() && System.currentTimeMillis() - cache.fetchedAtMs < FRESH_MS) {
             return@withContext WeatherResult.Ready(cache)
         }
         val loc = findLocation(context)
@@ -73,11 +82,11 @@ object WeatherRepository {
         val fahrenheit = Locale.getDefault().country.equals("US", ignoreCase = true)
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=${"%.3f".format(Locale.US, loc.latitude)}&longitude=${"%.3f".format(Locale.US, loc.longitude)}" +
-            "&current=temperature_2m,weather_code,is_day" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
             "&hourly=temperature_2m,weather_code,is_day" +
-            "&daily=temperature_2m_max,temperature_2m_min" +
-            "&forecast_days=2&timezone=auto" +
-            (if (fahrenheit) "&temperature_unit=fahrenheit" else "")
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
+            "&forecast_days=7&timezone=auto" +
+            (if (fahrenheit) "&temperature_unit=fahrenheit&wind_speed_unit=mph" else "")
         val raw = runCatching {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8000
@@ -113,7 +122,7 @@ object WeatherRepository {
             if (times.getString(i).startsWith(curHour)) { start = i; break }
         }
         val hours = ArrayList<WeatherHour>()
-        for (i in start + 1 until minOf(times.length(), start + 7)) {
+        for (i in start + 1 until minOf(times.length(), start + 13)) {
             val t = times.getString(i)
             val hh = t.substring(11, 13).toInt()
             val label = when {
@@ -126,16 +135,40 @@ object WeatherRepository {
         }
         val daily = o.getJSONObject("daily")
         val fahrenheit = o.optJSONObject("current_units")?.optString("temperature_2m")?.contains("F") == true
+        val dTimes = daily.optJSONArray("time")
+        val dCodes = daily.optJSONArray("weather_code")
+        val dMax = daily.getJSONArray("temperature_2m_max")
+        val dMin = daily.getJSONArray("temperature_2m_min")
+        val parseFmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val dayFmt = java.text.SimpleDateFormat("EEE", Locale.getDefault())
+        val dailyList = ArrayList<WeatherDay>()
+        if (dCodes != null && dTimes != null) {
+            for (i in 0 until minOf(7, dTimes.length())) {
+                val label = if (i == 0) "Today" else runCatching { dayFmt.format(parseFmt.parse(dTimes.getString(i))!!) }.getOrDefault("")
+                dailyList.add(WeatherDay(label, dCodes.getInt(i), Math.round(dMax.getDouble(i)).toInt(), Math.round(dMin.getDouble(i)).toInt()))
+            }
+        }
+        fun minutesOf(key: String): Int {
+            val arr = daily.optJSONArray(key) ?: return -1
+            val t = arr.optString(0)
+            return if (t.length >= 16) t.substring(11, 13).toInt() * 60 + t.substring(14, 16).toInt() else -1
+        }
         return WeatherSnapshot(
             place = place,
             temp = Math.round(cur.getDouble("temperature_2m")).toInt(),
             code = cur.getInt("weather_code"),
             isDay = cur.getInt("is_day") == 1,
-            high = Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0)).toInt(),
-            low = Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0)).toInt(),
+            high = Math.round(dMax.getDouble(0)).toInt(),
+            low = Math.round(dMin.getDouble(0)).toInt(),
             hours = hours,
             fahrenheit = fahrenheit,
-            fetchedAtMs = fetchedAt
+            fetchedAtMs = fetchedAt,
+            days = dailyList,
+            sunriseMin = minutesOf("sunrise"),
+            sunsetMin = minutesOf("sunset"),
+            feelsLike = if (cur.has("apparent_temperature")) Math.round(cur.getDouble("apparent_temperature")).toInt() else null,
+            humidity = if (cur.has("relative_humidity_2m")) Math.round(cur.getDouble("relative_humidity_2m")).toInt() else null,
+            windSpeed = if (cur.has("wind_speed_10m")) Math.round(cur.getDouble("wind_speed_10m")).toInt() else null
         )
     }
 

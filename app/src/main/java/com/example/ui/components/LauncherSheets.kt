@@ -2163,14 +2163,14 @@ fun WidgetGallerySheet(
                         }
                     }
 
-                    // Grid Size Selector: 1x2 | 2x2 | 2x3
+                    // Grid Size Selector: Small | Medium | Large | Extra Large
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Grid Size:",
+                            text = "Size",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f)
                         )
@@ -2178,6 +2178,7 @@ fun WidgetGallerySheet(
                             val selected = activeSpan == span
                             Box(
                                 modifier = Modifier
+                                    .weight(1f)
                                     .clip(CircleShape)
                                     .background(
                                         if (selected) IslandCyan.copy(alpha = 0.28f)
@@ -2189,11 +2190,11 @@ fun WidgetGallerySheet(
                                         shape = CircleShape
                                     )
                                     .clickable { onSelectWidgetSpan(widgetType, span) }
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = span.label,
+                                    text = if (span == WidgetSpanSize.XLARGE) "X-Large" else span.title,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     ),

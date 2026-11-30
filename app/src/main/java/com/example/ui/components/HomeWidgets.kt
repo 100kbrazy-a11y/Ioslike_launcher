@@ -63,6 +63,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
@@ -587,7 +590,7 @@ fun HomeWidgetCard(
     onCycleSpanSize: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(if (spanSize.rowSpan == 1) 22.dp else 26.dp)
+    val shape = RoundedCornerShape(if (spanSize == WidgetSpanSize.SMALL) 24.dp else 28.dp)
     val jiggleAngleState: androidx.compose.runtime.State<Float>? = if (isJiggleMode) {
         val infiniteTransition = rememberInfiniteTransition(label = "widget_jiggle_${type.name}")
         val angle = infiniteTransition.animateFloat(
@@ -636,8 +639,8 @@ fun HomeWidgetCard(
                     .then(
                         // the weather widget paints edge to edge (its own scene + colour), so it sits in the glass without an inset
                         if (type == WidgetType.WEATHER) Modifier.clip(shape) else Modifier.padding(
-                            horizontal = if (spanSize.rowSpan == 1) 14.dp else 16.dp,
-                            vertical = if (spanSize.rowSpan == 1) 8.dp else if (spanSize.rowSpan == 2) 14.dp else 16.dp
+                            horizontal = if (spanSize == WidgetSpanSize.SMALL) 14.dp else 16.dp,
+                            vertical = if (spanSize == WidgetSpanSize.SMALL) 14.dp else 16.dp
                         )
                     )
             ) {
@@ -657,7 +660,7 @@ fun HomeWidgetCard(
                         spanSize = spanSize
                     )
                     WidgetType.QUICK_APPS -> QuickAppsWidgetContent(
-                        apps = (state.recentApps + state.allApps).distinctBy { it.appKey }.take(12),
+                        apps = (state.recentApps + state.allApps).distinctBy { it.appKey }.take(spanSize.cellCount.coerceAtMost(24)),
                         spanSize = spanSize,
                         onLaunchApp = { app -> if (!isJiggleMode) onLaunchApp(app) }
                     )
@@ -679,7 +682,7 @@ fun HomeWidgetCard(
             }
         }
 
-        // Jiggle mode remove button (top-left) + span size cycler badge (top-right: 1x2 / 2x2 / 2x3)
+        // Jiggle mode remove button (top-left) + span size cycler badge (top-right: Small / Medium / Large / Extra Large)
         if (isJiggleMode) {
             if (onRemoveWidget != null) {
                 Box(
@@ -716,7 +719,7 @@ fun HomeWidgetCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = spanSize.label,
+                        text = spanSize.title,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
@@ -748,9 +751,14 @@ private fun ClockCalendarWidgetContent(
     val minuteKey = liveSecMillis / 60_000L
     val date = remember(minuteKey) { Date(liveSecMillis) }
     val dayName = remember(minuteKey) { SimpleDateFormat("EEE", Locale.getDefault()).format(date).uppercase() }
+    val longDay = remember(minuteKey) { SimpleDateFormat("EEEE", Locale.getDefault()).format(date).uppercase() }
     val monthDay = remember(minuteKey) { SimpleDateFormat("MMM d", Locale.getDefault()).format(date) }
+    val longDate = remember(minuteKey) { SimpleDateFormat("MMMM d", Locale.getDefault()).format(date) }
     val timeText = remember(minuteKey, use24h) {
         SimpleDateFormat(if (use24h) "HH:mm" else "h:mm", Locale.getDefault()).format(date)
+    }
+    val ampm = remember(minuteKey, use24h) {
+        if (use24h) "" else SimpleDateFormat("a", Locale.getDefault()).format(date).uppercase()
     }
 
     val cal = remember(minuteKey) {
@@ -760,41 +768,36 @@ private fun ClockCalendarWidgetContent(
     val minAngle = cal.get(Calendar.MINUTE) * 6f - 90f
     val secAngle = (((liveSecMillis / 1000L) % 60L).toFloat()) * 6f - 90f
 
-    if (spanSize == WidgetSpanSize.SPAN_1X2) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onClick),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
+    @Composable
+    fun TimeRow(timeSize: TextUnit, suffixSize: TextUnit, weight: FontWeight) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = timeSize,
+                    lineHeight = timeSize * 1.05f,
+                    fontWeight = weight
+                ),
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false
+            )
+            if (ampm.isNotEmpty()) {
                 Text(
-                    text = "$dayName • $monthDay",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = IslandCoral
-                )
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White
+                    text = ampm,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = suffixSize,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 3.dp, bottom = timeSize.value.dp * 0.14f)
                 )
             }
-            AnalogClockFace(
-                hourAngle = hourAngle,
-                minAngle = minAngle,
-                secAngle = secAngle,
-                sizeDp = 46.dp
-            )
         }
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onClick),
+    }
+
+    when (spanSize) {
+        WidgetSpanSize.SMALL -> Column(
+            modifier = Modifier.fillMaxSize().clickable(onClick = onClick),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -805,45 +808,65 @@ private fun ClockCalendarWidgetContent(
                 Column {
                     Text(
                         text = dayName,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
                         color = IslandCoral
                     )
                     Text(
                         text = monthDay,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.94f)
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.94f),
+                        maxLines = 1
                     )
                 }
-                AnalogClockFace(
-                    hourAngle = hourAngle,
-                    minAngle = minAngle,
-                    secAngle = secAngle,
-                    sizeDp = if (spanSize == WidgetSpanSize.SPAN_2X3) 58.dp else 48.dp
+                AnalogClockFace(hourAngle, minAngle, secAngle, 44.dp)
+            }
+            TimeRow(34.sp, 12.sp, FontWeight.Bold)
+        }
+
+        WidgetSpanSize.MEDIUM -> Row(
+            modifier = Modifier.fillMaxSize().clickable(onClick = onClick),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = longDay,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+                    color = IslandCoral,
+                    maxLines = 1
+                )
+                TimeRow(54.sp, 16.sp, FontWeight.Light)
+                Text(
+                    text = longDate,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1
                 )
             }
+            AnalogClockFace(hourAngle, minAngle, secAngle, 112.dp)
+        }
 
-            Column {
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontSize = if (spanSize == WidgetSpanSize.SPAN_2X3) 36.sp else 30.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White
-                )
-                if (spanSize == WidgetSpanSize.SPAN_2X3) {
-                    Spacer(modifier = Modifier.height(6.dp))
+        else -> {
+            val xl = spanSize == WidgetSpanSize.XLARGE
+            Column(
+                modifier = Modifier.fillMaxSize().clickable(onClick = onClick),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Up Next • Design Review 3:00 PM",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 2
+                        text = longDay,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+                        color = IslandCoral
+                    )
+                    Text(
+                        text = longDate,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White
                     )
                 }
+                AnalogClockFace(hourAngle, minAngle, secAngle, if (xl) 270.dp else 190.dp)
+                TimeRow(if (xl) 64.sp else 52.sp, 18.sp, FontWeight.Light)
             }
         }
     }
@@ -856,6 +879,8 @@ private fun AnalogClockFace(
     secAngle: Float,
     sizeDp: androidx.compose.ui.unit.Dp
 ) {
+    val k = Math.pow((sizeDp.value / 56f).coerceAtLeast(1f).toDouble(), 0.7).toFloat()
+    val ticks = if (sizeDp.value >= 100f) 60 else 12
     Box(
         modifier = Modifier
             .size(sizeDp)
@@ -867,21 +892,22 @@ private fun AnalogClockFace(
         Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
             val r = size.minDimension / 2f
             val c = center
-            for (i in 0 until 12) {
-                val rad = (i * 30f - 90f) * PI / 180.0
-                val start = Offset(
-                    c.x + (r * 0.78f) * cos(rad).toFloat(),
-                    c.y + (r * 0.78f) * sin(rad).toFloat()
-                )
-                val end = Offset(
-                    c.x + r * cos(rad).toFloat(),
-                    c.y + r * sin(rad).toFloat()
-                )
+            for (i in 0 until ticks) {
+                val rad = (i * (360f / ticks) - 90f) * PI / 180.0
+                val isHour = i % (ticks / 12) == 0
+                val isQuarter = i % (ticks / 4) == 0
+                val inner = when {
+                    isQuarter -> 0.76f
+                    isHour -> 0.82f
+                    else -> 0.92f
+                }
+                val start = Offset(c.x + (r * inner) * cos(rad).toFloat(), c.y + (r * inner) * sin(rad).toFloat())
+                val end = Offset(c.x + r * cos(rad).toFloat(), c.y + r * sin(rad).toFloat())
                 drawLine(
-                    color = Color.White.copy(alpha = if (i % 3 == 0) 0.78f else 0.35f),
+                    color = Color.White.copy(alpha = if (isQuarter) 0.85f else if (isHour) 0.5f else 0.25f),
                     start = start,
                     end = end,
-                    strokeWidth = if (i % 3 == 0) 1.6.dp.toPx() else 1.dp.toPx(),
+                    strokeWidth = (if (isQuarter) 1.8.dp else if (isHour) 1.2.dp else 0.8.dp).toPx() * (if (ticks == 60) 1.2f else k.coerceAtMost(1.4f)),
                     cap = StrokeCap.Round
                 )
             }
@@ -889,27 +915,27 @@ private fun AnalogClockFace(
             drawLine(
                 color = Color.White,
                 start = c,
-                end = Offset(c.x + r * 0.48f * cos(hRad).toFloat(), c.y + r * 0.48f * sin(hRad).toFloat()),
-                strokeWidth = 2.4.dp.toPx(),
+                end = Offset(c.x + r * 0.5f * cos(hRad).toFloat(), c.y + r * 0.5f * sin(hRad).toFloat()),
+                strokeWidth = 2.4.dp.toPx() * k,
                 cap = StrokeCap.Round
             )
             val mRad = minAngle * PI / 180.0
             drawLine(
                 color = Color.White.copy(alpha = 0.92f),
                 start = c,
-                end = Offset(c.x + r * 0.72f * cos(mRad).toFloat(), c.y + r * 0.72f * sin(mRad).toFloat()),
-                strokeWidth = 1.8.dp.toPx(),
+                end = Offset(c.x + r * 0.74f * cos(mRad).toFloat(), c.y + r * 0.74f * sin(mRad).toFloat()),
+                strokeWidth = 1.8.dp.toPx() * k,
                 cap = StrokeCap.Round
             )
             val sRad = secAngle * PI / 180.0
             drawLine(
                 color = IslandAmber,
                 start = c,
-                end = Offset(c.x + r * 0.78f * cos(sRad).toFloat(), c.y + r * 0.78f * sin(sRad).toFloat()),
-                strokeWidth = 1.2.dp.toPx(),
+                end = Offset(c.x + r * 0.8f * cos(sRad).toFloat(), c.y + r * 0.8f * sin(sRad).toFloat()),
+                strokeWidth = 1.2.dp.toPx() * k,
                 cap = StrokeCap.Round
             )
-            drawCircle(color = IslandAmber, radius = 2.2.dp.toPx(), center = c)
+            drawCircle(color = IslandAmber, radius = 2.2.dp.toPx() * k, center = c)
         }
     }
 }
@@ -927,118 +953,136 @@ private fun BatteryStorageWidgetContent(
     }
     val storageFraction = (t.storageUsedGb / t.storageTotalGb).coerceIn(0f, 1f)
     val ramFraction = (t.ramUsedGb / t.ramTotalGb).coerceIn(0f, 1f)
+    val batteryIcon = if (t.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd
+    val statusText = if (t.isCharging) "Charging" else "On battery"
 
-    if (spanSize == WidgetSpanSize.SPAN_1X2) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (t.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                    contentDescription = "Battery",
-                    tint = ringColor,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column {
-                    Text(
-                        text = "${t.batteryPercent}%",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
-                    )
-                    Text(
-                        text = t.pluggedSource,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.width(74.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TelemetryBar(
-                    label = "ROM",
-                    detail = "${t.storageUsedGb.toInt()}G",
-                    fraction = storageFraction,
-                    barColor = IslandBlue
-                )
-                TelemetryBar(
-                    label = "RAM",
-                    detail = "${"%.1f".format(t.ramUsedGb)}G",
-                    fraction = ramFraction,
-                    barColor = IslandViolet
-                )
-            }
+    @Composable
+    fun BatteryRing(size: Dp, stroke: Dp, textSize: TextUnit) {
+        RingGauge(t.batteryPercent / 100f, ringColor, size, stroke) {
+            Text(
+                text = "${t.batteryPercent}%",
+                color = Color.White,
+                fontSize = textSize,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
-    } else {
-        Column(
+    }
+
+    @Composable
+    fun MemoryTile(title: String, fraction: Float, detail: String, color: Color, ringSize: Dp, modifier: Modifier) {
+        StatTile(title, modifier) {
+            RingGauge(fraction, color, ringSize, (ringSize.value * 0.12f).dp) {
+                Text(
+                    "${(fraction * 100).toInt()}%",
+                    color = Color.White,
+                    fontSize = (ringSize.value * 0.26f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Text(detail, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, softWrap = false)
+        }
+    }
+
+    val storageDetail = "${"%.0f".format(t.storageUsedGb)} of ${"%.0f".format(t.storageTotalGb)} GB"
+    val ramDetail = "${"%.1f".format(t.ramUsedGb)} of ${"%.0f".format(t.ramTotalGb)} GB"
+
+    when (spanSize) {
+        WidgetSpanSize.SMALL -> Column(
             modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(54.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 5.5.dp.toPx()
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.16f),
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(stroke, cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = ringColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f * (t.batteryPercent / 100f),
-                            useCenter = false,
-                            style = Stroke(stroke, cap = StrokeCap.Round)
-                        )
-                    }
-                    Text(
-                        text = "${t.batteryPercent}%",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = t.pluggedSource,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
-                    )
-                    Text(
-                        text = "${"%.1f".format(t.batteryTempC)}°C",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ringColor
-                    )
-                }
+                Icon(batteryIcon, contentDescription = "Battery", tint = ringColor, modifier = Modifier.size(16.dp))
+                Text("Battery", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
+            BatteryRing(80.dp, 8.dp, 20.sp)
+            Text(
+                text = if (t.isCharging) "Charging" else t.pluggedSource,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TelemetryBar(
-                    label = "Storage",
-                    detail = "${"%.1f".format(t.storageUsedGb)}/${"%.0f".format(t.storageTotalGb)}G",
-                    fraction = storageFraction,
-                    barColor = IslandBlue
-                )
-                TelemetryBar(
-                    label = "Memory",
-                    detail = "${"%.1f".format(t.ramUsedGb)}/${"%.0f".format(t.ramTotalGb)}G",
-                    fraction = ramFraction,
-                    barColor = IslandViolet
-                )
+        WidgetSpanSize.MEDIUM -> Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            BatteryRing(104.dp, 10.dp, 24.sp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(batteryIcon, contentDescription = null, tint = ringColor, modifier = Modifier.size(17.dp))
+                    Text(
+                        "$statusText · ${"%.0f".format(t.batteryTempC)}°C",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TelemetryBar("Storage", storageDetail, storageFraction, IslandBlue, textSize = 11.sp, barHeight = 6.dp)
+                TelemetryBar("Memory", ramDetail, ramFraction, IslandViolet, textSize = 11.sp, barHeight = 6.dp)
+            }
+        }
+
+        else -> {
+            val xl = spanSize == WidgetSpanSize.XLARGE
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(batteryIcon, contentDescription = null, tint = ringColor, modifier = Modifier.size(18.dp))
+                    Text("Battery & Storage", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BatteryRing(if (xl) 180.dp else 124.dp, if (xl) 16.dp else 12.dp, if (xl) 40.sp else 28.sp)
+                    Text(
+                        "$statusText · ${t.pluggedSource}",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MemoryTile("STORAGE", storageFraction, storageDetail, IslandBlue, if (xl) 84.dp else 60.dp, Modifier.weight(1f))
+                    MemoryTile("MEMORY", ramFraction, ramDetail, IslandViolet, if (xl) 84.dp else 60.dp, Modifier.weight(1f))
+                }
+                if (xl) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatTile("TEMPERATURE", Modifier.weight(1f)) {
+                            Text("${"%.1f".format(t.batteryTempC)}°C", color = ringColor, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                        }
+                        StatTile("POWER", Modifier.weight(1f)) {
+                            Text(
+                                t.pluggedSource,
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Light,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1049,7 +1093,9 @@ private fun TelemetryBar(
     label: String,
     detail: String,
     fraction: Float,
-    barColor: Color
+    barColor: Color,
+    textSize: TextUnit = 10.sp,
+    barHeight: Dp = 5.dp
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
@@ -1058,30 +1104,90 @@ private fun TelemetryBar(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = Color.White.copy(alpha = 0.74f)
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = textSize),
+                color = Color.White.copy(alpha = 0.74f),
+                maxLines = 1
             )
             Text(
                 text = detail,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
-                color = Color.White.copy(alpha = 0.9f)
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = textSize, fontFeatureSettings = "tnum"),
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
+                .height(barHeight)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.14f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction.coerceIn(0.04f, 1f))
-                    .height(5.dp)
+                    .height(barHeight)
                     .clip(CircleShape)
                     .background(barColor)
             )
         }
+    }
+}
+
+/** A circular gauge with an even stroke that stays fully inside its box; anything can sit in the middle. */
+@Composable
+private fun RingGauge(
+    fraction: Float,
+    color: Color,
+    size: Dp,
+    stroke: Dp,
+    modifier: Modifier = Modifier,
+    center: @Composable () -> Unit
+) {
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = stroke.toPx()
+            val arcSize = Size(this.size.width - w, this.size.height - w)
+            val topLeft = Offset(w / 2f, w / 2f)
+            drawArc(
+                color = Color.White.copy(alpha = 0.16f),
+                startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                topLeft = topLeft, size = arcSize,
+                style = Stroke(w, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = color,
+                startAngle = -90f, sweepAngle = 360f * fraction.coerceIn(0.02f, 1f), useCenter = false,
+                topLeft = topLeft, size = arcSize,
+                style = Stroke(w, cap = StrokeCap.Round)
+            )
+        }
+        center()
+    }
+}
+
+@Composable
+private fun StatTile(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.09f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            title,
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            maxLines = 1
+        )
+        content()
     }
 }
 
@@ -1103,10 +1209,13 @@ private fun SolarRhythmWidgetContent(
     }
     val daylightProgress = ((hourFloat - 6f) / 13f).coerceIn(0f, 1f)
     val isDaytime = hourFloat in 6f..19f
+    val big = spanSize.rowSpan >= 4
+    val small = spanSize == WidgetSpanSize.SMALL
+    val accent = if (isDaytime) IslandAmber else IslandViolet
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1120,28 +1229,42 @@ private fun SolarRhythmWidgetContent(
                 Icon(
                     imageVector = if (isDaytime) Icons.Rounded.WbSunny else Icons.Rounded.DarkMode,
                     contentDescription = greeting,
-                    tint = if (isDaytime) IslandAmber else IslandViolet,
-                    modifier = Modifier.size(16.dp)
+                    tint = accent,
+                    modifier = Modifier.size(if (big) 20.dp else 16.dp)
                 )
                 Text(
                     text = greeting,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (big) 17.sp else 13.sp
+                    ),
+                    color = Color.White,
+                    maxLines = 1
                 )
             }
+            if (!small) {
+                Text(
+                    text = if (isDaytime) "Daytime" else "Night",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent.copy(alpha = 0.95f)
+                )
+            }
+        }
+        if (big) {
             Text(
-                text = if (isDaytime) "Day" else "Night",
-                style = MaterialTheme.typography.labelSmall,
-                color = (if (isDaytime) IslandAmber else IslandCyan).copy(alpha = 0.92f)
+                text = if (isDaytime) "${(daylightProgress * 100).toInt()}% of daylight used" else "The sun is down",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 14.sp
             )
         }
 
+        // the arch takes whatever height is left, so every size fills nicely
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (spanSize == WidgetSpanSize.SPAN_1X2) 28.dp else 54.dp)
+                .weight(1f)
         ) {
-            val horizonY = size.height * 0.80f
+            val horizonY = size.height * 0.84f
             drawLine(
                 color = Color.White.copy(alpha = 0.24f),
                 start = Offset(0f, horizonY),
@@ -1150,8 +1273,9 @@ private fun SolarRhythmWidgetContent(
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
             )
 
-            val steps = 32
-            val archHeight = size.height * 0.65f
+            val steps = 48
+            val archHeight = horizonY * 0.92f
+            val lineW = (if (big) 4f else 2.8f).dp.toPx()
             for (i in 0 until steps) {
                 val t0 = i.toFloat() / steps
                 val t1 = (i + 1).toFloat() / steps
@@ -1164,18 +1288,23 @@ private fun SolarRhythmWidgetContent(
                     color = if (active) IslandAmber else Color.White.copy(alpha = 0.18f),
                     start = Offset(x0, y0),
                     end = Offset(x1, y1),
-                    strokeWidth = 2.5.dp.toPx(),
+                    strokeWidth = lineW,
                     cap = StrokeCap.Round
                 )
             }
 
             val sunX = daylightProgress * size.width
             val sunY = horizonY - sin(daylightProgress * PI).toFloat() * archHeight
-            drawCircle(
-                color = if (isDaytime) IslandAmber else IslandViolet,
-                radius = 4.5.dp.toPx(),
-                center = Offset(sunX, sunY)
-            )
+            val r = (if (big) 8f else 5.5f).dp.toPx()
+            drawCircle(color = accent.copy(alpha = 0.28f), radius = r * 2f, center = Offset(sunX, sunY))
+            drawCircle(color = accent, radius = r, center = Offset(sunX, sunY))
+        }
+
+        if (!small) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Sunrise · 6:00 AM", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                Text("Sunset · 7:00 PM", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+            }
         }
     }
 }
@@ -1186,19 +1315,27 @@ private fun QuickAppsWidgetContent(
     spanSize: WidgetSpanSize,
     onLaunchApp: (InstalledApp) -> Unit
 ) {
-    val columns = 4
+    val columns = spanSize.colSpan
     val rows = spanSize.rowSpan
-    val iconSize = if (rows == 1) 44.dp else 52.dp
+    val showTitle = spanSize != WidgetSpanSize.SMALL
+    val iconSize = when (spanSize) {
+        WidgetSpanSize.SMALL -> 52.dp
+        WidgetSpanSize.MEDIUM -> 52.dp
+        WidgetSpanSize.LARGE -> 56.dp
+        WidgetSpanSize.XLARGE -> 58.dp
+    }
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = "Suggestions",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.White.copy(alpha = 0.85f)
-        )
-        // an even grid that fills the whole widget: four apps across, one to three rows
+        if (showTitle) {
+            Text(
+                text = "Suggestions",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+        // an even grid that fills the whole widget (2x2 apps on Small, 4 across on the wider sizes)
         for (r in 0 until rows) {
             Row(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = if (showTitle && r == 0) 4.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (c in 0 until columns) {
@@ -1207,7 +1344,7 @@ private fun QuickAppsWidgetContent(
                         if (app != null) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onLaunchApp(app) }
                             ) {
                                 SquircleAppIcon(
@@ -1219,15 +1356,13 @@ private fun QuickAppsWidgetContent(
                                     size = iconSize,
                                     cornerRadius = iconSize * 0.24f
                                 )
-                                if (rows > 1) {
-                                    Text(
-                                        app.label,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        fontSize = 10.5.sp, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 70.dp)
-                                    )
-                                }
+                                Text(
+                                    app.label,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 10.5.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 70.dp)
+                                )
                             }
                         }
                     }
@@ -1236,3 +1371,4 @@ private fun QuickAppsWidgetContent(
         }
     }
 }
+

@@ -55,21 +55,33 @@ enum class HapticTouchSpeed(
     SLOW("Slow", "~1100ms Quick Actions", 1100L)
 }
 
+/**
+ * iOS-style widget sizes, measured in app-grid cells (columns x rows on the 4-wide home grid):
+ * Small 2x2, Medium 4x2, Large 4x4, Extra Large 4x6.
+ */
 enum class WidgetSpanSize(
     val label: String,
+    val title: String,
     val colSpan: Int,
     val rowSpan: Int
 ) {
-    SPAN_1X2("1×2", colSpan = 2, rowSpan = 1),
-    SPAN_2X2("2×2", colSpan = 2, rowSpan = 2),
-    SPAN_2X3("2×3", colSpan = 2, rowSpan = 3);
+    SMALL("2×2", "Small", colSpan = 2, rowSpan = 2),
+    MEDIUM("2×4", "Medium", colSpan = 4, rowSpan = 2),
+    LARGE("4×4", "Large", colSpan = 4, rowSpan = 4),
+    XLARGE("4×6", "Extra Large", colSpan = 4, rowSpan = 6);
 
     val cellCount: Int get() = colSpan * rowSpan
+    val isWide: Boolean get() = colSpan >= 4
 
-    fun nextSize(): WidgetSpanSize = when (this) {
-        SPAN_1X2 -> SPAN_2X2
-        SPAN_2X2 -> SPAN_2X3
-        SPAN_2X3 -> SPAN_1X2
+    fun nextSize(): WidgetSpanSize = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        /** Reads a stored name, including the three sizes older builds saved. */
+        fun fromStored(name: String): WidgetSpanSize? = when (name) {
+            "SPAN_1X2", "SPAN_2X2" -> SMALL
+            "SPAN_2X3" -> MEDIUM
+            else -> runCatching { valueOf(name) }.getOrNull()
+        }
     }
 }
 
@@ -134,17 +146,17 @@ enum class WidgetType(
     val subtitle: String,
     val defaultSpan: WidgetSpanSize
 ) {
-    CLOCK_CALENDAR("Clock & Date", "Live time and calendar card", WidgetSpanSize.SPAN_2X2),
-    BATTERY_DEVICE("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SPAN_2X2),
-    SOLAR_ARC("Solar Rhythm", "Daylight progress & time phase", WidgetSpanSize.SPAN_1X2),
-    QUICK_APPS("Suggestions", "Recent & suggested launch grid", WidgetSpanSize.SPAN_2X3),
-    CALENDAR_MONTH("Calendar", "Month view with today highlighted", WidgetSpanSize.SPAN_2X2),
-    WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SPAN_2X2),
-    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.SPAN_1X2),
-    STOPWATCH_TIMER("Stopwatch & Timer", "Start, lap and count down on Home", WidgetSpanSize.SPAN_2X2),
-    QUICK_CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2),
-    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SPAN_2X2),
-    NOW_PLAYING("Now Playing", "Current song with play, skip & artwork", WidgetSpanSize.SPAN_2X2)
+    CLOCK_CALENDAR("Clock & Date", "Live time and calendar card", WidgetSpanSize.SMALL),
+    BATTERY_DEVICE("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SMALL),
+    SOLAR_ARC("Solar Rhythm", "Daylight progress & time phase", WidgetSpanSize.SMALL),
+    QUICK_APPS("Suggestions", "Recent & suggested launch grid", WidgetSpanSize.MEDIUM),
+    CALENDAR_MONTH("Calendar", "Month view with today highlighted", WidgetSpanSize.SMALL),
+    WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SMALL),
+    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.MEDIUM),
+    STOPWATCH_TIMER("Stopwatch & Timer", "Start, lap and count down on Home", WidgetSpanSize.SMALL),
+    QUICK_CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SMALL),
+    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SMALL),
+    NOW_PLAYING("Now Playing", "Current song with play, skip & artwork", WidgetSpanSize.SMALL)
 }
 
 sealed interface HomeItem {
@@ -229,22 +241,22 @@ enum class TodayWidgetType(
     val defaultSpan: WidgetSpanSize,
     val base: WidgetType? = null
 ) {
-    UP_NEXT("Up Next", "Your next events from the calendar", WidgetSpanSize.SPAN_2X2),
-    TODO("To-Do", "A checklist you can tick off right here", WidgetSpanSize.SPAN_2X2),
-    FAVORITES("Favorites", "Starred contacts, tap to call", WidgetSpanSize.SPAN_1X2),
-    HEADLINES("Headlines", "Live top stories", WidgetSpanSize.SPAN_2X2),
-    PHOTO("Photo", "Any picture you choose", WidgetSpanSize.SPAN_2X2),
-    WEATHER("Weather", "Live conditions & hourly forecast", WidgetSpanSize.SPAN_2X2, WidgetType.WEATHER),
-    CALENDAR("Month", "Month view with today highlighted", WidgetSpanSize.SPAN_2X2, WidgetType.CALENDAR_MONTH),
-    CLOCK("Clock & Date", "Live time and date", WidgetSpanSize.SPAN_2X2, WidgetType.CLOCK_CALENDAR),
-    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.SPAN_1X2, WidgetType.WORLD_CLOCKS),
-    SUGGESTIONS("Suggestions", "Recent & suggested apps", WidgetSpanSize.SPAN_2X2, WidgetType.QUICK_APPS),
-    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SPAN_2X2, WidgetType.NOTES),
-    STOPWATCH("Stopwatch & Timer", "Start, lap and count down", WidgetSpanSize.SPAN_2X2, WidgetType.STOPWATCH_TIMER),
-    CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SPAN_2X2, WidgetType.QUICK_CONTROLS),
-    NOW_PLAYING("Now Playing", "Current song with play and skip", WidgetSpanSize.SPAN_2X2, WidgetType.NOW_PLAYING),
-    BATTERY("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SPAN_1X2, WidgetType.BATTERY_DEVICE),
-    SOLAR("Solar Rhythm", "Daylight progress", WidgetSpanSize.SPAN_1X2, WidgetType.SOLAR_ARC)
+    UP_NEXT("Up Next", "Your next events from the calendar", WidgetSpanSize.SMALL),
+    TODO("To-Do", "A checklist you can tick off right here", WidgetSpanSize.SMALL),
+    FAVORITES("Favorites", "Starred contacts, tap to call", WidgetSpanSize.MEDIUM),
+    HEADLINES("Headlines", "Live top stories", WidgetSpanSize.LARGE),
+    PHOTO("Photo", "Any picture you choose", WidgetSpanSize.SMALL),
+    WEATHER("Weather", "Live conditions, hourly & 7-day forecast", WidgetSpanSize.SMALL, WidgetType.WEATHER),
+    CALENDAR("Month", "Month view with today highlighted", WidgetSpanSize.SMALL, WidgetType.CALENDAR_MONTH),
+    CLOCK("Clock & Date", "Live time and date", WidgetSpanSize.SMALL, WidgetType.CLOCK_CALENDAR),
+    WORLD_CLOCKS("World Clock", "Four cities with live analog faces", WidgetSpanSize.MEDIUM, WidgetType.WORLD_CLOCKS),
+    SUGGESTIONS("Suggestions", "Recent & suggested apps", WidgetSpanSize.MEDIUM, WidgetType.QUICK_APPS),
+    NOTES("Notes", "Your latest notes with quick add", WidgetSpanSize.SMALL, WidgetType.NOTES),
+    STOPWATCH("Stopwatch & Timer", "Start, lap and count down", WidgetSpanSize.SMALL, WidgetType.STOPWATCH_TIMER),
+    CONTROLS("Controls", "Torch, Wi-Fi, Bluetooth, Camera & more", WidgetSpanSize.SMALL, WidgetType.QUICK_CONTROLS),
+    NOW_PLAYING("Now Playing", "Current song with play and skip", WidgetSpanSize.SMALL, WidgetType.NOW_PLAYING),
+    BATTERY("Battery & Storage", "Live power, storage & memory", WidgetSpanSize.SMALL, WidgetType.BATTERY_DEVICE),
+    SOLAR("Solar Rhythm", "Daylight progress", WidgetSpanSize.SMALL, WidgetType.SOLAR_ARC)
 }
 
 @Immutable
@@ -255,9 +267,9 @@ data class TodayWidgetEntry(
 )
 
 fun defaultTodayWidgets(): List<TodayWidgetEntry> = listOf(
-    TodayWidgetEntry("d1", TodayWidgetType.UP_NEXT, WidgetSpanSize.SPAN_2X2),
-    TodayWidgetEntry("d2", TodayWidgetType.WEATHER, WidgetSpanSize.SPAN_1X2),
-    TodayWidgetEntry("d3", TodayWidgetType.TODO, WidgetSpanSize.SPAN_2X2),
-    TodayWidgetEntry("d4", TodayWidgetType.SUGGESTIONS, WidgetSpanSize.SPAN_2X2),
-    TodayWidgetEntry("d5", TodayWidgetType.HEADLINES, WidgetSpanSize.SPAN_2X2)
+    TodayWidgetEntry("d1", TodayWidgetType.WEATHER, WidgetSpanSize.SMALL),
+    TodayWidgetEntry("d2", TodayWidgetType.UP_NEXT, WidgetSpanSize.SMALL),
+    TodayWidgetEntry("d3", TodayWidgetType.TODO, WidgetSpanSize.MEDIUM),
+    TodayWidgetEntry("d4", TodayWidgetType.SUGGESTIONS, WidgetSpanSize.MEDIUM),
+    TodayWidgetEntry("d5", TodayWidgetType.HEADLINES, WidgetSpanSize.LARGE)
 )
