@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -652,7 +654,7 @@ fun HomeWidgetCard(
                         spanSize = spanSize
                     )
                     WidgetType.QUICK_APPS -> QuickAppsWidgetContent(
-                        apps = state.recentApps.ifEmpty { state.allApps.take(6) },
+                        apps = (state.recentApps + state.allApps).distinctBy { it.appKey }.take(12),
                         spanSize = spanSize,
                         onLaunchApp = { app -> if (!isJiggleMode) onLaunchApp(app) }
                     )
@@ -1181,87 +1183,46 @@ private fun QuickAppsWidgetContent(
     spanSize: WidgetSpanSize,
     onLaunchApp: (InstalledApp) -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+    val columns = 4
+    val rows = spanSize.rowSpan
+    val iconSize = if (rows == 1) 44.dp else 52.dp
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = "Suggestions",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = Color.White.copy(alpha = 0.85f)
         )
-        when (spanSize) {
-            WidgetSpanSize.SPAN_1X2 -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    apps.take(3).forEach { app ->
-                        SquircleAppIcon(
-                            fittedIcon = app.fittedIcon,
-                            foregroundGlyph = app.foregroundGlyph,
-                            drawable = app.icon,
-                            packageName = app.packageName,
-                            label = app.label,
-                            size = 38.dp,
-                            cornerRadius = 10.dp,
-                            modifier = Modifier.clickable { onLaunchApp(app) }
-                        )
-                    }
-                }
-            }
-            WidgetSpanSize.SPAN_2X2 -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    for (r in 0..1) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            for (c in 0..1) {
-                                val app = apps.getOrNull(r * 2 + c)
-                                if (app != null) {
-                                    SquircleAppIcon(
-                                        fittedIcon = app.fittedIcon,
-                                        foregroundGlyph = app.foregroundGlyph,
-                                        drawable = app.icon,
-                                        packageName = app.packageName,
-                                        label = app.label,
-                                        size = 44.dp,
-                                        cornerRadius = 11.dp,
-                                        modifier = Modifier.clickable { onLaunchApp(app) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            WidgetSpanSize.SPAN_2X3 -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    for (r in 0..2) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            for (c in 0..1) {
-                                val app = apps.getOrNull(r * 2 + c)
-                                if (app != null) {
-                                    SquircleAppIcon(
-                                        fittedIcon = app.fittedIcon,
-                                        foregroundGlyph = app.foregroundGlyph,
-                                        drawable = app.icon,
-                                        packageName = app.packageName,
-                                        label = app.label,
-                                        size = 46.dp,
-                                        cornerRadius = 12.dp,
-                                        modifier = Modifier.clickable { onLaunchApp(app) }
+        // an even grid that fills the whole widget: four apps across, one to three rows
+        for (r in 0 until rows) {
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (c in 0 until columns) {
+                    val app = apps.getOrNull(r * columns + c)
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        if (app != null) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onLaunchApp(app) }
+                            ) {
+                                SquircleAppIcon(
+                                    fittedIcon = app.fittedIcon,
+                                    foregroundGlyph = app.foregroundGlyph,
+                                    drawable = app.icon,
+                                    packageName = app.packageName,
+                                    label = app.label,
+                                    size = iconSize,
+                                    cornerRadius = iconSize * 0.24f
+                                )
+                                if (rows > 1) {
+                                    Text(
+                                        app.label,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 10.5.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 70.dp)
                                     )
                                 }
                             }

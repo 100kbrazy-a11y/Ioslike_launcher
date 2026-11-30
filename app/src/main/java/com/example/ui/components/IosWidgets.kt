@@ -282,7 +282,7 @@ internal fun WeatherWidgetContent(spanSize: WidgetSpanSize) {
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(sky.map { it.copy(alpha = 0.78f) }))
+            .background(Brush.verticalGradient(sky.map { it.copy(alpha = 0.16f) }))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .then(
                 if (result is WeatherResult.NeedPermission) {

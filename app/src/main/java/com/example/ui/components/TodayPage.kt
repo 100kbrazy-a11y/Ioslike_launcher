@@ -855,17 +855,25 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
             Text("+${ordered.size - maxRows} more", color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp)
         }
         Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.14f)))
+        // same layout as a task row: a circle on the left, text starting at the same x
+        var focused by remember { mutableStateOf(false) }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(modifier = Modifier.weight(1f)) {
-                if (draft.isEmpty()) Text("Add a task", color = Color.White.copy(alpha = 0.45f), fontSize = 14.sp)
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (draft.isNotBlank()) TodayBlue else Color.Transparent)
+                    .border(1.6.dp, if (draft.isNotBlank()) TodayBlue else Color.White.copy(alpha = 0.45f), CircleShape)
+                    .clickable(enabled = !editing) { addNow() },
+                contentAlignment = Alignment.Center
+            ) { Text("+", color = if (draft.isNotBlank()) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (draft.isEmpty() && !focused) Text("Add a task", color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp)
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -878,14 +886,11 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .bringIntoViewRequester(requester)
-                        .onFocusChanged { if (it.isFocused) scope.launch { delay(300); requester.bringIntoView() } }
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) scope.launch { delay(300); requester.bringIntoView() }
+                        }
                 )
-            }
-            if (draft.isNotBlank()) {
-                Box(
-                    modifier = Modifier.size(22.dp).clip(CircleShape).background(TodayBlue).clickable { addNow() },
-                    contentAlignment = Alignment.Center
-                ) { Text("+", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
