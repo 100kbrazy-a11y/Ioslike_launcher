@@ -174,6 +174,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshSearchAccess()
     }
 
+    fun runQuickAction(result: com.example.search.SearchResult, kind: com.example.search.QuickKind) {
+        val s = searchServices ?: return
+        if (kind == com.example.search.QuickKind.OPEN) {
+            openSearchResult(result)
+            return
+        }
+        hapticIfEnabled()
+        s.quick.run(result, kind) { }
+    }
+
+    /** sends a text from Spotlight without leaving the launcher */
+    fun sendQuickSms(result: com.example.search.SearchResult, text: String): com.example.search.SmsOutcome {
+        val s = searchServices ?: return com.example.search.SmsOutcome.FAILED
+        val number = result.extra.orEmpty()
+        val outcome = s.quick.sendSms(number, text)
+        when (outcome) {
+            com.example.search.SmsOutcome.SENT -> _uiState.update { it.copy(toastMessage = "Sent to ${result.title}") }
+            com.example.search.SmsOutcome.NEEDS_PERMISSION -> Unit
+            com.example.search.SmsOutcome.FAILED -> s.quick.openMessages(number, text)
+        }
+        return outcome
+    }
+
+    fun openMessagesWithText(result: com.example.search.SearchResult, text: String) {
+        searchServices?.quick?.openMessages(result.extra.orEmpty(), text)
+    }
+
     fun openSearchResult(result: com.example.search.SearchResult) {
         hapticIfEnabled()
         val s = searchServices ?: return

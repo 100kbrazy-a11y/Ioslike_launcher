@@ -41,7 +41,9 @@ data class IndexedItem(
     /** 0 = text of the file has not been extracted yet, 1 = done (or nothing to extract) */
     val deep: Int,
     /** hash of title+subtitle+body, compared with the stored embedding to know when to re-embed */
-    val hash: Int
+    val hash: Int,
+    /** contact: first phone number; event: "startMillis|location" */
+    val extra: String = ""
 )
 
 /**
@@ -150,7 +152,7 @@ interface FrecencyDao {
 
 @Database(
     entities = [IndexedItem::class, IndexedItemFts::class, ItemEmbedding::class, FrecencyEntry::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SearchDatabase : RoomDatabase() {

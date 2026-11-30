@@ -90,7 +90,8 @@ class ContactsIndexer(private val context: Context, private val db: SearchDataba
                         itemKey = "contact:$id", type = "contact", title = name,
                         subtitle = numbers.firstOrNull() ?: "Contact", body = body,
                         uri = ContactsContract.Contacts.getLookupUri(id, lookup).toString(), mime = "",
-                        aliases = aliases, stamp = updated, deep = 1, hash = (name + "|" + body).hashCode()
+                        aliases = aliases, stamp = updated, deep = 1, hash = (name + "|" + body).hashCode(),
+                        extra = numbers.firstOrNull().orEmpty()
                     )
                 )
             }
@@ -140,7 +141,8 @@ class CalendarIndexer(private val context: Context, private val db: SearchDataba
                     IndexedItem(
                         itemKey = "event:$eventId:$start", type = "event", title = title, subtitle = subtitle, body = body,
                         uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId).toString(),
-                        mime = "", aliases = "", stamp = start, deep = 1, hash = (title + "|" + subtitle + "|" + body).hashCode()
+                        mime = "", aliases = "", stamp = start, deep = 1, hash = (title + "|" + subtitle + "|" + body).hashCode(),
+                        extra = "$start|$place"
                     )
                 )
             }

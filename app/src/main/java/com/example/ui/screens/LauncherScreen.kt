@@ -239,6 +239,15 @@ fun LauncherScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { viewModel.onSearchSourcesChanged() }
 
+    var smsContinuation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val next = smsContinuation
+        smsContinuation = null
+        next?.invoke(granted)
+    }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -2390,7 +2399,14 @@ fun LauncherScreen(
                         onAllowSearchAccess = {
                             val needed = viewModel.searchPermissionsToRequest()
                             if (needed.isEmpty()) viewModel.onSearchSourcesChanged() else searchPermissionLauncher.launch(needed)
-                        }
+                        },
+                        onQuickAction = viewModel::runQuickAction,
+                        onSendSms = viewModel::sendQuickSms,
+                        onRequestSmsPermission = { onResult ->
+                            smsContinuation = onResult
+                            smsPermissionLauncher.launch(android.Manifest.permission.SEND_SMS)
+                        },
+                        onSmsFallback = viewModel::openMessagesWithText
                     )
                 }
             }

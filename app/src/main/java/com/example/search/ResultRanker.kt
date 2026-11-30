@@ -106,7 +106,7 @@ class ResultRanker {
             val score = if (c.pinned) 10f - c.type.order * 0.01f + m.lexical
             else (blend + c.boost) * typePrior(c.type) * (if (m.lexical >= 0.5f) fr else 1f + (fr - 1f) * 0.3f)
             val badge = c.badge ?: if (m.lexical < LEXICAL_MIN && m.semantic >= semanticMin) "related" else null
-            scored.add(SearchResult(c.id, c.type, c.title, c.subtitle, c.action, score, badge))
+            scored.add(SearchResult(c.id, c.type, c.title, c.subtitle, c.action, score, badge, c.extra))
         }
 
         // 5. order, with a per-section cap so one source can't flood the list

@@ -290,7 +290,8 @@ class IndexedContentProvider(
                 action = action,
                 aliases = i.aliases.split('|').filter { it.isNotBlank() },
                 lexicalOverride = if (lex > 0f) lex else null,
-                semantic = semantic
+                semantic = semantic,
+                extra = i.extra.ifBlank { null }
             )
         }
     }

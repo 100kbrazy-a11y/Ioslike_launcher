@@ -240,7 +240,11 @@ fun SpotlightSearchOverlay(
     searchResultsQuery: String = "",
     onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {},
     showSearchAccessPrompt: Boolean = false,
-    onAllowSearchAccess: () -> Unit = {}
+    onAllowSearchAccess: () -> Unit = {},
+    onQuickAction: (com.example.search.SearchResult, com.example.search.QuickKind) -> Unit = { _, _ -> },
+    onSendSms: (com.example.search.SearchResult, String) -> com.example.search.SmsOutcome = { _, _ -> com.example.search.SmsOutcome.FAILED },
+    onRequestSmsPermission: (onResult: (Boolean) -> Unit) -> Unit = { it(false) },
+    onSmsFallback: (com.example.search.SearchResult, String) -> Unit = { _, _ -> }
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
@@ -266,6 +270,11 @@ fun SpotlightSearchOverlay(
             showMoreApps = showMoreApps
         )
     }
+    val panel = remember(query) { SearchPanelState() }
+    val resultCallbacks = remember(onOpenSearchResult, onQuickAction, onSendSms, onRequestSmsPermission, onSmsFallback) {
+        SearchResultCallbacks(onOpenSearchResult, onQuickAction, onSendSms, onRequestSmsPermission, onSmsFallback)
+    }
+    val appsByPackage = remember(state.allApps) { state.allApps.distinctBy { it.packageName }.associateBy { it.packageName } }
     val engineReady = query.isNotEmpty() && searchResultsQuery.trim() == query
     val engineResults = if (engineReady) searchResults else emptyList()
     val engineApps = remember(engineResults, state.allApps) {
@@ -278,7 +287,8 @@ fun SpotlightSearchOverlay(
                 .toList()
         }
     }
-    val suggestedOrFilteredApps = if (query.isEmpty()) filterResult.apps else (engineApps ?: filterResult.apps)
+    val allMatchedApps = if (query.isEmpty()) filterResult.apps else (engineApps ?: filterResult.apps)
+    val suggestedOrFilteredApps = if (query.isNotEmpty() && !showMoreApps) allMatchedApps.take(4) else allMatchedApps
     val matchingKeepNotes = filterResult.matchingKeepNotes
     val engineHasFiles = engineResults.any { it.type == com.example.search.ResultType.FILE }
     val matchingFiles = if (engineHasFiles) emptyList() else filterResult.matchingFiles
@@ -402,7 +412,7 @@ fun SpotlightSearchOverlay(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 0. Calculator / conversion / link / phone answers from the search engine
-                searchInstantSection(engineResults, onOpenSearchResult)
+                searchInstantSection(engineResults, panel, resultCallbacks)
 
                 // 1. Suggestions Header + 4-Column Frosted Glass Pod
                 // Shown when empty (Suggestions) or when matching apps exist (Top Hit Apps)
@@ -434,7 +444,7 @@ fun SpotlightSearchOverlay(
                                     ),
                                     color = Color.White.copy(alpha = 0.85f)
                                 )
-                                if (query.isEmpty() && state.allApps.size > 4) {
+                                if ((query.isEmpty() && state.allApps.size > 4) || (query.isNotEmpty() && allMatchedApps.size > 4)) {
                                     Text(
                                         text = if (showMoreApps) "Show Less" else "Show More",
                                         style = MaterialTheme.typography.labelLarge.copy(
@@ -475,12 +485,31 @@ fun SpotlightSearchOverlay(
                                                     isJiggleMode = false,
                                                     iconSize = 62.dp,
                                                     onClick = { onLaunchApp(app) },
-                                                    onLongClick = {}
+                                                    onLongClick = {
+                                                        if (!app.isInternalLauncherApp) panel.hold("app:${app.appKey}")
+                                                    }
                                                 )
                                             }
                                             repeat((4 - rowApps.size).coerceAtLeast(0)) {
                                                 Spacer(modifier = Modifier.size(62.dp))
                                             }
+                                        }
+                                    }
+                                    val heldApp = suggestedOrFilteredApps.firstOrNull { "app:${it.appKey}" == panel.heldId }
+                                    if (heldApp != null) {
+                                        val appResult = com.example.search.SearchResult(
+                                            id = "app:${heldApp.appKey}", type = com.example.search.ResultType.APP, title = heldApp.label,
+                                            subtitle = heldApp.category.displayName,
+                                            action = com.example.search.SearchAction.LaunchApp(heldApp.appKey), score = 0f
+                                        )
+                                        val appTransition = remember(heldApp.appKey) {
+                                            androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true }
+                                        }
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visibleState = appTransition,
+                                            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn()
+                                        ) {
+                                            QuickPanel(appResult, panel, resultCallbacks, headline = heldApp.label)
                                         }
                                     }
                                 }
@@ -492,7 +521,7 @@ fun SpotlightSearchOverlay(
 
                 // 1b. Permission prompt (empty screen) and the engine's shortcut / settings / contact / calendar / file / web sections
                 searchAccessPrompt(visible = query.isEmpty() && showSearchAccessPrompt, onAllow = onAllowSearchAccess)
-                searchEngineSections(engineResults, onOpenSearchResult)
+                searchEngineSections(engineResults, appsByPackage, panel, resultCallbacks)
 
                 // 2. Contextual Scan Document Action (only shown when typed query applies to scanning/documents)
                 if (filterResult.showScanAction) {

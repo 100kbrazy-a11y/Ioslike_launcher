@@ -41,6 +41,7 @@ class SearchServices private constructor(context: Context) {
     val deepIndexer by lazy { DeepIndexer(db, TextExtractor(app), prefs) }
 
     val actions = SearchActionExecutor(app, appIndex)
+    val quick = QuickActionRunner(app, actions)
 
     val repository = SearchRepository(
         providers = listOf(

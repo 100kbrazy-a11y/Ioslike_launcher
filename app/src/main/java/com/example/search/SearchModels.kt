@@ -37,7 +37,9 @@ data class SearchResult(
     val action: SearchAction,
     val score: Float,
     /** extra detail for the UI, e.g. "calc", "unit", "currency", "url", "phone", "semantic" */
-    val badge: String? = null
+    val badge: String? = null,
+    /** type-specific payload: contact -> first phone number, event -> "startMillis|location" */
+    val extra: String? = null
 )
 
 /** The ranked output for one query. The UI only trusts it when [query] still equals what is typed. */
@@ -69,7 +71,8 @@ data class Candidate(
     val boost: Float = 0f,
     /** always shown, above everything else (calculator answers, bangs) */
     val pinned: Boolean = false,
-    val badge: String? = null
+    val badge: String? = null,
+    val extra: String? = null
 )
 
 data class ParsedQuery(val raw: String, val text: String, val tokens: List<String>) {
