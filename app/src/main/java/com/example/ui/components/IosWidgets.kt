@@ -504,7 +504,7 @@ private fun WxDaily(days: List<WeatherDay>, modifier: Modifier = Modifier, textS
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(d.label, color = Color.White, fontSize = textSize, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.width(48.dp))
-                Text(weatherEmoji(d.code, true), fontSize = textSize + 3.sp, maxLines = 1, modifier = Modifier.width(30.dp), textAlign = TextAlign.Center)
+                Text(weatherEmoji(d.code, true), fontSize = (textSize.value + 3f).sp, maxLines = 1, modifier = Modifier.width(30.dp), textAlign = TextAlign.Center)
                 Text("${d.low}°", color = Color.White.copy(alpha = 0.6f), fontSize = textSize, maxLines = 1, softWrap = false, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
                 WxRangeBar(d.low, d.high, min, max, Modifier.weight(1f).padding(horizontal = 8.dp))
                 Text("${d.high}°", color = Color.White, fontSize = textSize, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.width(34.dp))
