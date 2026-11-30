@@ -633,9 +633,12 @@ fun HomeWidgetCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        horizontal = if (spanSize.rowSpan == 1) 14.dp else 16.dp,
-                        vertical = if (spanSize.rowSpan == 1) 8.dp else if (spanSize.rowSpan == 2) 14.dp else 16.dp
+                    .then(
+                        // the weather widget paints edge to edge (its own scene + colour), so it sits in the glass without an inset
+                        if (type == WidgetType.WEATHER) Modifier.clip(shape) else Modifier.padding(
+                            horizontal = if (spanSize.rowSpan == 1) 14.dp else 16.dp,
+                            vertical = if (spanSize.rowSpan == 1) 8.dp else if (spanSize.rowSpan == 2) 14.dp else 16.dp
+                        )
                     )
             ) {
                 when (type) {
@@ -1195,7 +1198,7 @@ private fun QuickAppsWidgetContent(
         // an even grid that fills the whole widget: four apps across, one to three rows
         for (r in 0 until rows) {
             Row(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (c in 0 until columns) {
@@ -1205,7 +1208,7 @@ private fun QuickAppsWidgetContent(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onLaunchApp(app) }
+                                modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onLaunchApp(app) }
                             ) {
                                 SquircleAppIcon(
                                     fittedIcon = app.fittedIcon,

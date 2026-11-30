@@ -251,8 +251,9 @@ private fun weatherLabel(code: Int): String = when (code) {
     else -> "Cloudy"
 }
 
-private fun weatherSky(code: Int, isDay: Boolean): List<Color> = when {
+private fun weatherSky(code: Int, isDay: Boolean, hot: Boolean = false): List<Color> = when {
     !isDay -> listOf(Color(0xFF1B2250), Color(0xFF0B0F2A))
+    hot && code <= 1 -> listOf(Color(0xFFFF9F43), Color(0xFFD9481F))
     code in 95..99 -> listOf(Color(0xFF4A4F63), Color(0xFF23263A))
     code in 51..67 || code in 80..82 -> listOf(Color(0xFF5C6F8C), Color(0xFF2E3B52))
     code in 71..77 || code == 85 || code == 86 -> listOf(Color(0xFF8AA6C4), Color(0xFF52688A))
@@ -276,14 +277,14 @@ internal fun WeatherWidgetContent(spanSize: WidgetSpanSize) {
     }
 
     val ready = (result as? WeatherResult.Ready)?.snapshot
-    val sky = if (ready != null) weatherSky(ready.code, ready.isDay) else listOf(Color(0xFF3D8BFF), Color(0xFF1B54C9))
+    val hot = ready != null && ((ready.fahrenheit && ready.temp >= 90) || (!ready.fahrenheit && ready.temp >= 32))
+    val sky = if (ready != null) weatherSky(ready.code, ready.isDay, hot) else listOf(Color(0xFF3D8BFF), Color(0xFF1B54C9))
 
+    // The colour and the animated scene fill the whole widget edge to edge; only the text is inset.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(sky.map { it.copy(alpha = 0.16f) }))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .background(Brush.verticalGradient(sky.map { it.copy(alpha = 0.52f) }))
             .then(
                 if (result is WeatherResult.NeedPermission) {
                     Modifier.widgetTap("weather_main") { launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
@@ -292,6 +293,17 @@ internal fun WeatherWidgetContent(spanSize: WidgetSpanSize) {
                 }
             )
     ) {
+        if (ready != null) {
+            WeatherScene(code = ready.code, isDay = ready.isDay, hot = hot, modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = if (spanSize.rowSpan == 1) 16.dp else 18.dp,
+                    vertical = if (spanSize.rowSpan == 1) 9.dp else 14.dp
+                )
+        ) {
         when (val r = result) {
             is WeatherResult.Ready -> WeatherBody(r.snapshot, spanSize)
             WeatherResult.NeedPermission -> Column(
@@ -316,6 +328,7 @@ internal fun WeatherWidgetContent(spanSize: WidgetSpanSize) {
                 fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.Center)
             )
+        }
         }
     }
 }

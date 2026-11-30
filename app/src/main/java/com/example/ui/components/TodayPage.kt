@@ -479,7 +479,7 @@ private fun AddWidgetButton(modifier: Modifier, onClick: () -> Unit) {
             Box(
                 modifier = Modifier.size(24.dp).clip(CircleShape).background(TodayBlue),
                 contentAlignment = Alignment.Center
-            ) { Text("+", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            ) { PlusGlyph(Color.White, 12.dp, 2.dp) }
             Text("Add Widget", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -550,7 +550,7 @@ private fun AddWidgetSheet(onDismiss: () -> Unit, onPick: (TodayWidgetType) -> U
                             Box(
                                 modifier = Modifier.size(28.dp).clip(CircleShape).background(TodayBlue),
                                 contentAlignment = Alignment.Center
-                            ) { Text("+", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+                            ) { PlusGlyph(Color.White, 13.dp, 2.dp) }
                         }
                     }
                 }
@@ -670,6 +670,15 @@ private fun WidgetTitle(title: String, color: Color, modifier: Modifier = Modifi
             modifier = Modifier.weight(1f)
         )
         trailing()
+    }
+}
+
+/** A plus drawn from two bars, so it is exactly centred (a typed "+" sits off-centre in its circle). */
+@Composable
+private fun PlusGlyph(color: Color, size: Dp, thickness: Dp = 1.8.dp) {
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(size).height(thickness).clip(CircleShape).background(color))
+        Box(Modifier.width(thickness).height(size).clip(CircleShape).background(color))
     }
 }
 
@@ -871,7 +880,7 @@ private fun TodoContent(span: WidgetSpanSize, editing: Boolean) {
                     .border(1.6.dp, if (draft.isNotBlank()) TodayBlue else Color.White.copy(alpha = 0.45f), CircleShape)
                     .clickable(enabled = !editing) { addNow() },
                 contentAlignment = Alignment.Center
-            ) { Text("+", color = if (draft.isNotBlank()) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            ) { PlusGlyph(if (draft.isNotBlank()) Color.White else Color.White.copy(alpha = 0.6f), 10.dp) }
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (draft.isEmpty() && !focused) Text("Add a task", color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp)
                 BasicTextField(
