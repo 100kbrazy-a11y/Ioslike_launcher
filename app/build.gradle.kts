@@ -16,7 +16,7 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 50
+    versionCode = 51
     versionName = "2.0.1 The Endeavor Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

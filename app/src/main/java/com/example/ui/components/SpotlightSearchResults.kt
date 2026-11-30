@@ -160,6 +160,24 @@ import java.util.Locale
 
 /** Which result is being held (its quick-action panel is open), whether the message box is showing, and which sections are expanded. */
 @Stable
+/** Where Spotlight looks. ALL shows the usual top result + top groups; anything else shows only that group. */
+enum class SearchScope(val key: String, val label: String) {
+    ALL("all", "Everything"),
+    APPS("apps", "Apps"),
+    CONTACTS("contacts", "Contacts"),
+    PHOTOS("photos", "Photos"),
+    FILES("files", "Files"),
+    CALENDAR("events", "Calendar"),
+    SETTINGS("settings", "Settings"),
+    PLAY("play", "Play Store"),
+    WEB("web", "Web")
+}
+
+class SearchScopeState {
+    var scope by mutableStateOf(SearchScope.ALL)
+    var menuOpen by mutableStateOf(false)
+}
+
 class SearchPanelState {
     var heldId by mutableStateOf<String?>(null)
     var composing by mutableStateOf(false)
@@ -1006,7 +1024,8 @@ internal fun SearchGroupsUi(
     appsByPackage: Map<String, InstalledApp>,
     panel: SearchPanelState,
     cb: SearchResultCallbacks,
-    legacy: LegacySearchData
+    legacy: LegacySearchData,
+    scope: SearchScope = SearchScope.ALL
 ) {
     val q = query.trim()
     val instants = results.filter { it.type == ResultType.INSTANT }
@@ -1030,7 +1049,7 @@ internal fun SearchGroupsUi(
             ContactsContent(rows, panel, cb)
         })
     }
-    if (photoRows.isNotEmpty() || photoIntent) {
+    if (photoRows.isNotEmpty() || photoIntent || scope == SearchScope.PHOTOS) {
         groups.add(GroupDef(
             "photos", "Photos", photoRows.size,
             { if (photoRows.isNotEmpty()) ResultPicture(photoRows.first(), appsByPackage, 36.dp) else GlyphBadge(Icons.Rounded.Image, Color(0xFFFF9F0A), 36.dp) }
@@ -1137,6 +1156,28 @@ internal fun SearchGroupsUi(
         "web" to if (webRows.isNotEmpty()) 0.1f else 0.04f,
         "play" to if (appIntent) 9f else if (byType[ResultType.APP].isNullOrEmpty()) 0.08f else 0.02f
     )
+    if (scope != SearchScope.ALL) {
+        val only = groups.firstOrNull { it.key == scope.key }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Searching in ${scope.label}",
+                color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+            GlassCard {
+                if (only != null) {
+                    only.content()
+                } else {
+                    Text(
+                        "Nothing found in ${scope.label}",
+                        color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        return
+    }
     val shownGroups = groups.sortedByDescending { rank[it.key] ?: 0f }.take(3)
     groups.clear()
     groups.addAll(shownGroups)

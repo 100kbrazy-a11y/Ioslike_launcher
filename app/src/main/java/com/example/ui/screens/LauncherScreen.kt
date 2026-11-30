@@ -277,6 +277,15 @@ fun LauncherScreen(
     val totalPages = 1 + homePageCount + 1
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { totalPages })
 
+    // "Search in" choice shared by the search pill (picker) and the results (filter); resets whenever Spotlight closes
+    val searchScope = remember { com.example.ui.components.SearchScopeState() }
+    LaunchedEffect(state.isSpotlightOpen) {
+        if (!state.isSpotlightOpen) {
+            searchScope.scope = com.example.ui.components.SearchScope.ALL
+            searchScope.menuOpen = false
+        }
+    }
+
     // Leaving the launcher (home press, opening an app): glide back to the first home page so we always come back to it.
     // ON_STOP is the safety net if the glide did not finish before the window was hidden.
     DisposableEffect(lifecycleOwner, pagerState) {
@@ -2413,6 +2422,7 @@ fun LauncherScreen(
                         searchResults = searchOutput.results,
                         searchResultsQuery = searchOutput.query,
                         onOpenSearchResult = viewModel::openSearchResult,
+                        searchScope = searchScope,
                         showSearchAccessPrompt = searchAccessMissing,
                         onAllowSearchAccess = {
                             val needed = viewModel.searchPermissionsToRequest()
@@ -2467,7 +2477,8 @@ fun LauncherScreen(
                             settleSearchTo(open = shouldKeepOpen)
                         },
                         topSearchResult = if (searchOutput.query.trim() == state.spotlightQuery.trim()) searchOutput.results.firstOrNull() else null,
-                        onOpenSearchResult = viewModel::openSearchResult
+                        onOpenSearchResult = viewModel::openSearchResult,
+                        searchScope = searchScope
                     )
                 }
             }

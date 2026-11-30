@@ -43,6 +43,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Apps as ScopeAppsIcon
+import androidx.compose.material.icons.rounded.ChevronRight as ScopeChevronIcon
+import androidx.compose.material.icons.rounded.Event as ScopeEventIcon
+import androidx.compose.material.icons.rounded.Image as ScopePhotoIcon
+import androidx.compose.material.icons.rounded.Person as ScopePersonIcon
+import androidx.compose.material.icons.rounded.PlayArrow as ScopePlayIcon
+import androidx.compose.material.icons.rounded.Settings as ScopeSettingsIcon
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
@@ -239,6 +252,7 @@ fun SpotlightSearchOverlay(
     searchResults: List<com.example.search.SearchResult> = emptyList(),
     searchResultsQuery: String = "",
     onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {},
+    searchScope: SearchScopeState = remember { SearchScopeState() },
     showSearchAccessPrompt: Boolean = false,
     onAllowSearchAccess: () -> Unit = {},
     onQuickAction: (com.example.search.SearchResult, com.example.search.QuickKind) -> Unit = { _, _ -> },
@@ -439,7 +453,8 @@ fun SpotlightSearchOverlay(
                         SearchGroupsUi(
                             results = engineResults, query = query,
                             appsByKey = appsByKey, appsByPackage = appsByPackage,
-                            panel = panel, cb = resultCallbacks, legacy = legacyData
+                            panel = panel, cb = resultCallbacks, legacy = legacyData,
+                            scope = searchScope.scope
                         )
                     }
                 }
@@ -589,7 +604,8 @@ fun UnifiedMorphingSearchPill(
     onEndDragDismiss: () -> Unit,
     /** best match from the search engine for what is typed right now (null while it is still working) */
     topSearchResult: com.example.search.SearchResult? = null,
-    onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {}
+    onOpenSearchResult: (com.example.search.SearchResult) -> Unit = {},
+    searchScope: SearchScopeState = remember { SearchScopeState() }
 ) {
     val density = LocalDensity.current
     val focusRequester = remember { FocusRequester() }
@@ -615,7 +631,19 @@ fun UnifiedMorphingSearchPill(
     val submitQueryAction = {
         if (query.isNotEmpty()) {
             keyboardController?.hide()
-            if (topSearchResult != null) {
+            if (searchScope.scope == SearchScope.WEB) {
+                onSearchWeb(query)
+            } else if (searchScope.scope == SearchScope.PLAY) {
+                onOpenSearchResult(
+                    com.example.search.SearchResult(
+                        id = "play:submit", type = com.example.search.ResultType.WEB, title = "Google Play", subtitle = "",
+                        action = com.example.search.SearchAction.WebUrl(
+                            "https://play.google.com/store/search?q=" + java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20") + "&c=apps"
+                        ),
+                        score = 0f
+                    )
+                )
+            } else if (topSearchResult != null) {
                 onOpenSearchResult(topSearchResult)
             } else if (firstMatchingApp != null) {
                 onLaunchApp(firstMatchingApp)
@@ -882,27 +910,18 @@ fun UnifiedMorphingSearchPill(
                     if (p > 0.45f) {
                         val trailingAlpha = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
                         Box(modifier = Modifier.graphicsLayer { alpha = trailingAlpha }) {
-                            if (state.spotlightQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onQueryChange("") },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (state.spotlightQuery.isEmpty()) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
-                                        tint = Color.White.copy(alpha = 0.78f),
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = "Voice Search",
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .clickable { onSearchWeb("") }
                                     )
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = "Voice Search",
-                                    tint = Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .clickable { onSearchWeb("") }
-                                )
+                                SearchScopeButton(searchScope)
                             }
                         }
                     }
@@ -1055,5 +1074,96 @@ internal fun SpotlightResultItemRow(
             tint = Color.White.copy(alpha = 0.45f),
             modifier = Modifier.size(14.dp)
         )
+    }
+}
+
+
+private fun scopeIcon(scope: SearchScope) = when (scope) {
+    SearchScope.ALL -> Icons.Rounded.Search
+    SearchScope.APPS -> Icons.Rounded.ScopeAppsIcon
+    SearchScope.CONTACTS -> Icons.Rounded.ScopePersonIcon
+    SearchScope.PHOTOS -> Icons.Rounded.ScopePhotoIcon
+    SearchScope.FILES -> Icons.Rounded.Folder
+    SearchScope.CALENDAR -> Icons.Rounded.ScopeEventIcon
+    SearchScope.SETTINGS -> Icons.Rounded.ScopeSettingsIcon
+    SearchScope.PLAY -> Icons.Rounded.ScopePlayIcon
+    SearchScope.WEB -> Icons.Rounded.Language
+}
+
+/** ">" at the end of the search field. Tap: it turns to point up and a window opens above the keyboard to pick where to search. */
+@Composable
+private fun SearchScopeButton(state: SearchScopeState) {
+    val rotation by androidx.compose.animation.core.animateFloatAsState(if (state.menuOpen) -90f else 0f, label = "scopeChevron")
+    val narrowed = state.scope != SearchScope.ALL
+    val blue = Color(0xFF0A84FF)
+    Box {
+        IconButton(onClick = { state.menuOpen = !state.menuOpen }, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.ScopeChevronIcon,
+                contentDescription = "Choose where to search",
+                tint = if (narrowed || state.menuOpen) blue else Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rotation }
+            )
+        }
+        if (state.menuOpen) {
+            val provider = remember {
+                object : PopupPositionProvider {
+                    override fun calculatePosition(
+                        anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize
+                    ): IntOffset {
+                        val x = (anchorBounds.right - popupContentSize.width).coerceIn(12, (windowSize.width - popupContentSize.width - 12).coerceAtLeast(12))
+                        val y = (anchorBounds.top - popupContentSize.height - 14).coerceAtLeast(12)
+                        return IntOffset(x, y)
+                    }
+                }
+            }
+            Popup(
+                popupPositionProvider = provider,
+                onDismissRequest = { state.menuOpen = false },
+                properties = PopupProperties(focusable = false, dismissOnClickOutside = true)
+            ) {
+                val shape = RoundedCornerShape(22.dp)
+                Column(
+                    modifier = Modifier
+                        .width(276.dp)
+                        .background(Color(0xFF1C1C1E).copy(alpha = 0.97f), shape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Search in",
+                        color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    SearchScope.values().toList().chunked(3).forEach { rowScopes ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowScopes.forEach { sc ->
+                                val selected = state.scope == sc
+                                val chip = RoundedCornerShape(14.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(chip)
+                                        .background(if (selected) blue.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.08f), chip)
+                                        .then(if (selected) Modifier.border(1.dp, blue, chip) else Modifier)
+                                        .clickable {
+                                            state.scope = sc
+                                            state.menuOpen = false
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(scopeIcon(sc), contentDescription = null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+                                    Text(sc.label, color = Color.White, fontSize = 11.sp, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                            }
+                            repeat(3 - rowScopes.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
