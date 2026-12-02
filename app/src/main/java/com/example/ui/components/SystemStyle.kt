@@ -157,8 +157,8 @@ fun SystemStyleSection(onWallpaperApplied: () -> Unit) {
     val canWriteSystem = remember { SystemAccent.canWrite(context) }
 
     fun pickSeed(argb: Int) {
-        StyleStore.setSeed(argb)
-        StyleStore.setFollowSystem(false)
+        StyleStore.updateSeed(argb)
+        StyleStore.updateFollowSystem(false)
         status = if (SystemAccent.applySeed(context, argb)) {
             "Applied to Android's system colors and to Home."
         } else {
@@ -242,7 +242,7 @@ fun SystemStyleSection(onWallpaperApplied: () -> Unit) {
             modifier = Modifier.horizontalScroll(rememberScrollState())
         ) {
             ChoiceChip("Wallpaper colors", StyleStore.followSystem) {
-                StyleStore.setFollowSystem(true)
+                StyleStore.updateFollowSystem(true)
                 status = if (SystemAccent.followWallpaper(context)) "Android follows your wallpaper again." else "Home follows the colors Android makes from your wallpaper."
             }
             StyleStore.presets.forEach { argb ->

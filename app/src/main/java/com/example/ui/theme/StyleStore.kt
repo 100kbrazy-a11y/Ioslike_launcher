@@ -28,12 +28,12 @@ object StyleStore {
         seed = p.getInt("seed", DEFAULT_SEED)
     }
 
-    fun setFollowSystem(value: Boolean) {
+    fun updateFollowSystem(value: Boolean) {
         followSystem = value
         prefs?.edit()?.putBoolean("follow_system", value)?.apply()
     }
 
-    fun setSeed(argb: Int) {
+    fun updateSeed(argb: Int) {
         seed = argb
         prefs?.edit()?.putInt("seed", argb)?.apply()
     }
