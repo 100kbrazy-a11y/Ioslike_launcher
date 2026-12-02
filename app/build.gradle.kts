@@ -16,7 +16,7 @@ android {
     applicationId = "com.aistudio.islandlauncher.vqrmtx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 56
+    versionCode = 57
     versionName = "2.0.1 The Endeavor Update"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -118,6 +118,8 @@ dependencies {
   implementation("com.google.mlkit:text-recognition:16.0.1")
   implementation("com.google.mlkit:image-labeling:17.0.9")
   implementation(libs.coil.compose)
+  // Material Color Utilities: builds a full tonal palette from a single key colour
+  implementation("com.google.android.material:material:1.12.0")
   implementation(libs.qwea0.liquidglass)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

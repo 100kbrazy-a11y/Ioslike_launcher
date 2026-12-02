@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashCatcher()
+        com.example.ui.theme.StyleStore.init(this)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // cold start from a swipe out of an app
+        GestureNavContract.handle(this, intent)
     }
 
     private val frameHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -138,6 +141,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // swiping out of an app: tell the system where its icon is so the app window can fly there
+        GestureNavContract.handle(this, intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             launcherViewModel.setSpotlightOpen(false)
             launcherViewModel.openFolder(null)

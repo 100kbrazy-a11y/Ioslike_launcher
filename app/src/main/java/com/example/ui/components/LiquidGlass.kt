@@ -1083,8 +1083,9 @@ private fun extractPaletteFromFile(path: String): WallpaperDynamicPalette? = run
 }.getOrNull()
 
 /**
- * Pure-Compose frosted glass Modifier used inside Dialog-window ModalBottomSheets
- * and as the deterministic Robolectric test fallback.
+ * The launcher's one panel surface, used by the dock, widgets, folders, search and sheets. Material 3 Expressive style: a flat
+ * tonal surface taken from the Material You scheme (so it follows the wallpaper / system accent), with Android's real backdrop
+ * blur behind it when it is available. No rim light, no gradient outline; a selected state gets a clean accent ring.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -1094,76 +1095,15 @@ fun Modifier.liquidGlass(
     highlightColor: Color? = null,
     crystalTransparent: Boolean = false
 ): Modifier {
-    val palette = LocalWallpaperDynamicPalette.current
     val backdropState = LocalLiquidGlassBackdrop.current
-    val blurFactor = palette.surfaceBlurIntensity.coerceIn(0f, 1f)
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val tonal = if (highContrast) scheme.surfaceContainerHigh else scheme.surfaceContainer
     val posInRootState = remember { mutableStateOf(Offset.Unspecified) }
-    val agslRimShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_GLASS_OPTICAL_RIM_AGSL) }.getOrNull()
-        } else {
-            null
-        }
-    }
 
-    val baseFill = when {
-        crystalTransparent -> Color.White.copy(alpha = 0.05f + blurFactor * 0.06f)
-        highContrast -> {
-            val alpha = (0.38f + blurFactor * 0.54f).coerceIn(0.28f, 0.94f)
-            lerp(
-                GlassModalBase.copy(alpha = alpha),
-                palette.ambientSurfaceTint.copy(alpha = alpha),
-                0.42f + blurFactor * 0.14f
-            )
-        }
-        else -> {
-            val alpha = (0.10f + blurFactor * 0.44f).coerceIn(0.08f, 0.58f)
-            lerp(
-                GlassClearBase.copy(alpha = alpha),
-                palette.ambientSurfaceTint.copy(alpha = alpha),
-                0.36f + blurFactor * 0.18f
-            )
-        }
-    }
-    val darkVeil = when {
-        crystalTransparent -> Color.Transparent
-        highContrast -> {
-            val alpha = (0.32f + blurFactor * 0.54f).coerceIn(0.24f, 0.88f)
-            lerp(
-                GlassModalTint.copy(alpha = alpha),
-                palette.ambientSurfaceTint.copy(alpha = alpha),
-                0.45f
-            )
-        }
-        else -> {
-            val alpha = (0.08f + blurFactor * 0.40f).coerceIn(0.06f, 0.52f)
-            lerp(
-                GlassClearTint.copy(alpha = alpha),
-                palette.ambientSurfaceTint.copy(alpha = alpha),
-                0.36f
-            )
-        }
-    }
-
-    val borderBrush = if (highlightColor != null) {
-        Brush.linearGradient(
-            colors = listOf(
-                highlightColor.copy(alpha = 0.90f),
-                Color.White.copy(alpha = 0.48f),
-                palette.primaryEdgeTint.copy(alpha = 0.65f),
-                highlightColor.copy(alpha = 0.82f)
-            )
-        )
+    val withRing = if (highlightColor != null) {
+        Modifier.border(width = maxOf(borderWidth, 1.5.dp), color = highlightColor.copy(alpha = 0.92f), shape = shape)
     } else {
-        val rimBoost = 0.14f * blurFactor
-        Brush.linearGradient(
-            colors = listOf(
-                lerp(Color.White, palette.primaryEdgeTint, 0.38f).copy(alpha = (0.50f + rimBoost).coerceAtMost(0.78f)),
-                palette.primaryEdgeTint.copy(alpha = (if (highContrast) 0.46f else 0.34f) + rimBoost),
-                palette.secondaryEdgeTint.copy(alpha = (if (highContrast) 0.40f else 0.28f) + rimBoost),
-                lerp(Color.White, palette.secondaryEdgeTint, 0.45f).copy(alpha = (0.32f + rimBoost).coerceAtMost(0.62f))
-            )
-        )
+        Modifier
     }
 
     return this
@@ -1186,57 +1126,13 @@ fun Modifier.liquidGlass(
                     drawLayer(backdropState.blurredLayer)
                 }
             }
-
-            // a real blur sits behind the panel now, so the tint can be lighter than the see-through fallback
             val blurBehind = backdropState != null && backdropState.isBackdropBlurAvailable && backdropState.hasRecordedFrame
-            val tintK = if (blurBehind) 0.5f else 1f
-            drawRect(color = darkVeil.copy(alpha = darkVeil.alpha * tintK))
-            drawRect(color = baseFill.copy(alpha = baseFill.alpha * tintK))
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                agslRimShader != null &&
-                size.width > 2f &&
-                size.height > 2f
-            ) {
-                val cornerPx = if (shape is CornerBasedShape) {
-                    shape.topStart.toPx(size, this)
-                } else {
-                    24.dp.toPx()
-                }
-                val shaderRendered = runCatching {
-                    agslRimShader.setFloatUniform("resolution", size.width, size.height)
-                    agslRimShader.setFloatUniform("cornerRadius", cornerPx)
-                    agslRimShader.setFloatUniform("blurFactor", blurFactor)
-                    agslRimShader.setFloatUniform(
-                        "primaryTint",
-                        palette.primaryEdgeTint.red,
-                        palette.primaryEdgeTint.green,
-                        palette.primaryEdgeTint.blue,
-                        1f
-                    )
-                    agslRimShader.setFloatUniform(
-                        "secondaryTint",
-                        palette.secondaryEdgeTint.red,
-                        palette.secondaryEdgeTint.green,
-                        palette.secondaryEdgeTint.blue,
-                        1f
-                    )
-                    drawRect(brush = ShaderBrush(agslRimShader))
-                }.isSuccess
-                if (shaderRendered) return@drawBehind
+            val alpha = when {
+                crystalTransparent -> 0.10f
+                highContrast -> if (blurBehind) 0.78f else 0.94f
+                else -> if (blurBehind) 0.56f else 0.74f
             }
-
-            val sheenAlpha = (0.08f + blurFactor * 0.24f).coerceIn(0.05f, 0.34f)
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        lerp(Color.White, palette.primaryEdgeTint, 0.40f).copy(alpha = sheenAlpha),
-                        Color.White.copy(alpha = sheenAlpha * 0.55f),
-                        palette.ambientSurfaceTint.copy(alpha = 0.04f + blurFactor * 0.12f),
-                        palette.secondaryEdgeTint.copy(alpha = 0.06f + blurFactor * 0.14f)
-                    )
-                )
-            )
+            drawRect(color = tonal.copy(alpha = alpha))
         }
-        .border(width = borderWidth, brush = borderBrush, shape = shape)
+        .then(withRing)
 }

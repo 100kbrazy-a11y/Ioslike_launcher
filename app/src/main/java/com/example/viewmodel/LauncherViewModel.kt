@@ -1341,6 +1341,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(app: InstalledApp) {
         hapticIfEnabled()
+        com.example.GestureNavRegistry.noteLaunch(app.packageName)
         searchServices?.frecency?.record("app:${app.appKey}")
         if (app.isInternalLauncherApp) {
             _uiState.update { state ->

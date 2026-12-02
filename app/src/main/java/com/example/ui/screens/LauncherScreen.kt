@@ -290,13 +290,31 @@ fun LauncherScreen(
     // Leaving the launcher (home press, opening an app): glide back to the first home page so we always come back to it.
     // ON_STOP is the safety net if the glide did not finish before the window was hidden.
     DisposableEffect(lifecycleOwner, pagerState) {
+        var heldPage = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
+                // An app opened from an icon keeps its page while it is open, so swiping out of the app can fly back to that very
+                // icon (GestureNavContract). Any other way of leaving goes straight back to the first page as before.
                 Lifecycle.Event.ON_PAUSE -> if (pagerState.currentPage != 1) {
-                    scope.launch { pagerState.animateScrollToPage(1, animationSpec = spring(dampingRatio = 1f, stiffness = 380f)) }
+                    if (com.example.GestureNavRegistry.launchedFromIconRecently()) {
+                        heldPage = true
+                    } else {
+                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = com.example.ui.theme.Motion.spatial()) }
+                    }
                 }
-                Lifecycle.Event.ON_STOP -> if (pagerState.currentPage != 1) {
+                Lifecycle.Event.ON_STOP -> if (pagerState.currentPage != 1 && !heldPage) {
                     scope.launch { pagerState.scrollToPage(1) }
+                }
+                Lifecycle.Event.ON_RESUME -> if (heldPage) {
+                    heldPage = false
+                    // let the app finish flying into its icon first, then settle on the first page
+                    val wait = if (com.example.GestureNavRegistry.contractHandledRecently()) 520L else 0L
+                    scope.launch {
+                        kotlinx.coroutines.delay(wait)
+                        if (pagerState.currentPage != 1) {
+                            pagerState.animateScrollToPage(1, animationSpec = com.example.ui.theme.Motion.spatial())
+                        }
+                    }
                 }
                 else -> Unit
             }
@@ -563,7 +581,7 @@ fun LauncherScreen(
 
     val wallpaperScale by animateFloatAsState(
         targetValue = if (isOtherModalActive || isAppLibrarySearchActive || (state.openFolder != null && draggingOutFolderId == null && !state.isOpenFolderFromLibrary) || activeSearchProgress > 0.3f) 1.05f else 1f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
+        animationSpec = com.example.ui.theme.Motion.spatialSlow(),
         label = "wallpaper_scale"
     )
 
@@ -1775,6 +1793,7 @@ fun LauncherScreen(
                                                     iconSize = HomeGridMetrics.iconSize,
                                                     isPressedOverride = pressedItemId == dockItemId,
                                                     enableBuiltinLongClick = false,
+                                                    trackForGesture = true,
                                                     onClick = {
                                                         if (!state.isJiggleMode) {
                                                             setLaunchOrigin(dockItemBoundsMap[app.packageName], hostView)
@@ -2908,6 +2927,7 @@ private fun StrictHomeGridPage(
                                 isDropTarget = hoveredFolderTargetId == item.id,
                                 isPressedOverride = isPressed,
                                 enableBuiltinLongClick = false,
+                                trackForGesture = true,
                                 onClick = {
                                     if (!state.isJiggleMode) onLaunchApp(item.app)
                                 },

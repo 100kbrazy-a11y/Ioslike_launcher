@@ -69,6 +69,7 @@ import com.example.data.SquircleIconProcessor
 import com.example.model.HomeItem
 import com.example.model.IconAppearanceStyle
 import com.example.model.IconPackMode
+import com.example.gestureNavTarget
 import com.example.model.InstalledApp
 import com.example.ui.theme.IslandCyan
 import java.text.NumberFormat
@@ -100,6 +101,7 @@ fun AppShortcutTile(
     isDropTarget: Boolean = false,
     isPressedOverride: Boolean = false,
     enableBuiltinLongClick: Boolean = true,
+    trackForGesture: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onRemoveClick: (() -> Unit)? = null,
@@ -117,7 +119,7 @@ fun AppShortcutTile(
             isPressed || isPressedOverride -> 0.91f
             else -> 1f
         },
-        animationSpec = spring(dampingRatio = 0.65f),
+        animationSpec = com.example.ui.theme.Motion.spatialFast(),
         label = "icon_press_scale"
     )
 
@@ -159,7 +161,10 @@ fun AppShortcutTile(
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = if (trackForGesture) Modifier.gestureNavTarget(app.packageName) else Modifier
+        ) {
             if (isDropTarget) {
                 // Apple-style frosted folder creation cushion blooming behind the target icon
                 val cushionSize = effectiveIconSize + 14.dp
